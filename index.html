@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kavosh Monfared — AI/ML Engineer</title>
+<meta name="description" content="Healthcare AI/ML portfolio — prompt engineering, RAG pipelines, evaluation frameworks, agentic systems, and LLMOps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    padding: 100px 0 64px;
+    text-align: center;
+  }
+
+  .hero-name {
+    font-family: var(--font-display);
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+
+  .hero-title {
+    font-family: var(--font-display);
+    font-size: clamp(0.9rem, 2vw, 1.05rem);
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-top: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .hero-links {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+
+  .hero-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .hero-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .hero-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .hero-link:hover svg { opacity: 1; }
+
+  /* ── Section label ── */
+  .section-label {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  /* ── Bento Grid ── */
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 14px;
+  }
+
+  /* ── Tile ── */
+  .tile {
+    position: relative;
+    border-radius: var(--radius);
+    padding: 28px 26px;
+    overflow: hidden;
+    cursor: default;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+                border-color 0.4s,
+                box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    /* reveal animation */
+    opacity: 0;
+    transform: translateY(36px);
+  }
+
+  .tile.revealed {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+                transform 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+                border-color 0.4s,
+                box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Glow layer */
+  .tile::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    opacity: 0;
+    transition: opacity 0.5s;
+    pointer-events: none;
+  }
+
+  .tile:hover {
+    transform: translateY(-6px);
+    border-color: rgba(255,255,255,0.12);
+    box-shadow: 0 24px 80px -12px rgba(0,0,0,0.5);
+  }
+
+  .tile:hover::before { opacity: 1; }
+
+  /* Category accent colors */
+  .tile[data-cat="prompt"]  { --accent: var(--blue); }
+  .tile[data-cat="rag"]     { --accent: var(--teal); }
+  .tile[data-cat="eval"]    { --accent: var(--pink); }
+  .tile[data-cat="agents"]  { --accent: var(--gold); }
+  .tile[data-cat="ops"]     { --accent: var(--purple); }
+  .tile[data-cat="career"]  { --accent: var(--coral); }
+
+  .tile::before {
+    background: radial-gradient(ellipse at 30% 0%, var(--accent), transparent 70%);
+    opacity: 0.04;
+  }
+
+  .tile:hover::before { opacity: 0.1; }
+
+  /* Accent bar */
+  .tile::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 28px;
+    right: 60%;
+    height: 2px;
+    background: var(--accent);
+    opacity: 0.5;
+    border-radius: 0 0 2px 2px;
+    transition: right 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s;
+  }
+
+  .tile:hover::after {
+    right: 28px;
+    opacity: 0.8;
+  }
+
+  /* Tile content */
+  .tile-cat {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    margin-bottom: 10px;
+    position: relative;
+  }
+
+  .tile-heading {
+    font-family: var(--font-display);
+    font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .tile-desc {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    position: relative;
+    max-width: 540px;
+  }
+
+  /* Repo chips */
+  .repos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+    position: relative;
+  }
+
+  .repo {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-display);
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .repo::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .repo:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .repo:hover::before { opacity: 0.1; }
+
+  .repo svg {
+    width: 12px;
+    height: 12px;
+    fill: currentColor;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .repo:hover svg {
+    opacity: 0.6;
+    transform: translateX(0);
+  }
+
+  /* Grid spans */
+  .span-8 { grid-column: span 8; }
+  .span-7 { grid-column: span 7; }
+  .span-6 { grid-column: span 6; }
+  .span-5 { grid-column: span 5; }
+  .span-4 { grid-column: span 4; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .bento { grid-template-columns: repeat(6, 1fr); }
+    .span-8, .span-7 { grid-column: span 6; }
+    .span-5, .span-4 { grid-column: span 6; }
+    .tile { padding: 22px 20px; }
+  }
+
+  @media (max-width: 600px) {
+    .bento {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .span-8, .span-7, .span-6, .span-5, .span-4 { grid-column: span 1; }
+    .hero { padding: 70px 0 48px; }
+    .tile { padding: 20px 18px; }
+    .page { padding: 0 16px 60px; }
+  }
+
+  /* ── Tooltip for repo descriptions ── */
+  .repo { position: relative; }
+
+  .repo .tip {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    background: rgba(15, 15, 35, 0.95);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: var(--font-body);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    white-space: normal;
+    width: 240px;
+    text-align: left;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    z-index: 50;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+
+  .repo .tip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 6px solid transparent;
+    border-top-color: rgba(15, 15, 35, 0.95);
+  }
+
+  .repo:hover .tip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Keep tooltips in viewport */
+  .repos .repo:first-child .tip { left: 0; transform: translateX(0) translateY(6px); }
+  .repos .repo:first-child:hover .tip { transform: translateX(0) translateY(0); }
+  .repos .repo:first-child .tip::after { left: 20px; transform: none; }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Hero -->
+  <header class="hero">
+    <h1 class="hero-name">Kavosh Monfared</h1>
+    <p class="hero-title">AI / ML Engineer &middot; Healthcare</p>
+    <nav class="hero-links">
+      <a href="https://github.com/kavoshm" class="hero-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="hero-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+      <a href="mailto:monfaredkavosh@gmail.com" class="hero-link">
+        <svg viewBox="0 0 16 16"><path d="M.05 3.555A2 2 0 012 2h12a2 2 0 011.95 1.555L8 8.414.05 3.555zM0 4.697v7.104l5.803-3.558L0 4.697zM6.761 8.83l-6.57 4.027A2 2 0 002 14h12a2 2 0 001.808-1.144l-6.57-4.027L8 9.586l-1.239-.757zM16 11.801V4.697l-5.803 3.546L16 11.801z"/></svg>
+        Email
+      </a>
+    </nav>
+  </header>
+
+  <p class="section-label">Projects & Research</p>
+
+  <!-- Bento Grid -->
+  <div class="bento">
+
+    <!-- ━━ Prompt Engineering (wide) ━━ -->
+    <div class="tile span-8" data-cat="prompt">
+      <div class="tile-cat">Prompt Engineering</div>
+      <div class="tile-heading">LLM Foundations</div>
+      <div class="tile-desc">Healthcare prompt patterns, multi-step clinical pipelines, and structured output with safety-first guardrails for clinical decision support.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/prompt-engineering" class="repo">
+          prompt-engineering
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">System prompts, few-shot, chain-of-thought, and guardrail patterns for healthcare LLM applications.</span>
+        </a>
+        <a href="https://github.com/kavoshm/building-systems" class="repo">
+          building-systems
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Multi-step LLM pipelines with chaining, routing, and moderation layers for clinical tasks.</span>
+        </a>
+        <a href="https://github.com/kavoshm/clinical-note-classifier" class="repo">
+          clinical-note-classifier
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">LLM-powered clinical decision support — classifies notes into urgency, complaint, and ICD-10 codes.</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- ━━ RAG Pipelines ━━ -->
+    <div class="tile span-4" data-cat="rag">
+      <div class="tile-cat">RAG Pipelines</div>
+      <div class="tile-heading">Retrieval-Augmented Generation</div>
+      <div class="tile-desc">From fundamentals to production RAG for clinical documents and therapy transcripts.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/rag-fundamentals" class="repo">
+          rag-fundamentals
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Full RAG pipeline — document loading, text splitting, vector embeddings, and similarity search.</span>
+        </a>
+        <a href="https://github.com/kavoshm/advanced-rag" class="repo">
+          advanced-rag
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Sentence-window retrieval, auto-merging chunks, and RAG triad evaluation on clinical notes.</span>
+        </a>
+        <a href="https://github.com/kavoshm/mental-health-rag" class="repo">
+          mental-health-rag
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Therapy transcript RAG with risk assessment, similar-session retrieval, and REST API.</span>
+        </a>
+        <a href="https://github.com/kavoshm/fhir-r4" class="repo">
+          fhir-r4
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Map LLM-extracted clinical data to validated FHIR R4 resources and transaction bundles.</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- ━━ Evaluation ━━ -->
+    <div class="tile span-5" data-cat="eval">
+      <div class="tile-cat">Evaluation</div>
+      <div class="tile-heading">Testing & Quality Assurance</div>
+      <div class="tile-desc">Rubric-based LLM-as-judge, G-Eval, RAGAS metrics, and prompt version control for auditable clinical AI.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/eval-debugging" class="repo">
+          eval-debugging
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Reference-based, reference-free, and pairwise evaluation patterns with RIHTVF debugging.</span>
+        </a>
+        <a href="https://github.com/kavoshm/g-eval" class="repo">
+          g-eval
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">G-Eval framework — GPT-4 chain-of-thought scoring with probability-weighted clinical metrics.</span>
+        </a>
+        <a href="https://github.com/kavoshm/ragas" class="repo">
+          ragas
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">RAGAS evaluation — faithfulness, answer relevancy, context precision/recall for clinical RAG.</span>
+        </a>
+        <a href="https://github.com/kavoshm/clinical-eval-framework" class="repo">
+          clinical-eval-framework
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Rubric-based LLM-as-judge harness with SQLite audit trails and version comparison.</span>
+        </a>
+        <a href="https://github.com/kavoshm/prompt-versioning" class="repo">
+          prompt-versioning
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Git-controlled prompt artifacts with YAML metadata, diff analysis, and evaluation tracking.</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- ━━ Agents & Orchestration ━━ -->
+    <div class="tile span-7" data-cat="agents">
+      <div class="tile-cat">Agents & Orchestration</div>
+      <div class="tile-heading">Autonomous Clinical Workflows</div>
+      <div class="tile-desc">Function calling, LangChain/LCEL composable chains, LangGraph state machines, and multi-agent pipelines for real clinical processes.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/agentic-fundamentals" class="repo">
+          agentic-fundamentals
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Function calling, custom tools, and ReAct agent patterns for active clinical systems.</span>
+        </a>
+        <a href="https://github.com/kavoshm/langchain" class="repo">
+          langchain
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">LangChain fundamentals — chains, memory, ReAct agents, and medical tool integration.</span>
+        </a>
+        <a href="https://github.com/kavoshm/lcel" class="repo">
+          lcel
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">LCEL pipe operator for composable clinical pipelines with parallel execution and streaming.</span>
+        </a>
+        <a href="https://github.com/kavoshm/langgraph" class="repo">
+          langgraph
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Stateful clinical workflows as directed graphs with branching, loops, and human-in-the-loop.</span>
+        </a>
+        <a href="https://github.com/kavoshm/clinical-intake-pipeline" class="repo">
+          clinical-intake-pipeline
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Multi-agent LangGraph pipeline — unstructured notes to validated FHIR R4 Bundles.</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- ━━ LLMOps ━━ -->
+    <div class="tile span-7" data-cat="ops">
+      <div class="tile-cat">LLMOps & Infrastructure</div>
+      <div class="tile-heading">Production Operations</div>
+      <div class="tile-desc">CI/CD quality gates, observability and tracing, cost tracking, provider evaluation, and local model benchmarking for clinical AI systems.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/llmops-course" class="repo">
+          llmops-course
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Operational lifecycle of LLM-powered healthcare apps — deployment, monitoring, cost management.</span>
+        </a>
+        <a href="https://github.com/kavoshm/langsmith-tracing" class="repo">
+          langsmith-tracing
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">End-to-end LLM observability with LangSmith integration and custom local tracing fallback.</span>
+        </a>
+        <a href="https://github.com/kavoshm/clinical-ai-cicd" class="repo">
+          clinical-ai-cicd
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">GitHub Actions CI/CD — auto-evaluates clinical AI quality on every push, gates PRs on thresholds.</span>
+        </a>
+        <a href="https://github.com/kavoshm/cost-tracking" class="repo">
+          cost-tracking
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Token counting, cost estimation, and latency profiling middleware for healthcare AI.</span>
+        </a>
+        <a href="https://github.com/kavoshm/provider-framework" class="repo">
+          provider-framework
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Structured methodology for evaluating LLM providers against clinical compliance requirements.</span>
+        </a>
+        <a href="https://github.com/kavoshm/ollama-benchmark" class="repo">
+          ollama-benchmark
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Local LLM benchmarking — Llama 3, Mistral vs OpenAI for clinical note classification.</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- ━━ Career & Portfolio ━━ -->
+    <div class="tile span-5" data-cat="career">
+      <div class="tile-cat">Career & Portfolio</div>
+      <div class="tile-heading">Professional Resources</div>
+      <div class="tile-desc">Polished project showcases, technical blog, certificates, interview preparation, and the complete learning roadmap.</div>
+      <div class="repos">
+        <a href="https://github.com/kavoshm/portfolio" class="repo">
+          portfolio
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Five polished project READMEs, technical blog, certificates, and GitHub profile README.</span>
+        </a>
+        <a href="https://github.com/kavoshm/interview-prep" class="repo">
+          interview-prep
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">Senior AI/ML interview guide — resume defense, 20 technical questions, system design scenarios.</span>
+        </a>
+        <a href="https://github.com/kavoshm/ai-automation-learning" class="repo">
+          ai-automation-learning
+          <svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+          <span class="tip">18-week learning roadmap — 20 modules across the full stack of LLM and healthcare AI.</span>
+        </a>
+      </div>
+    </div>
+
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://github.com/kavoshm/ai-automation-learning">View the full roadmap</a>
+  </footer>
+
+</div>
+
+<script>
+  // Scroll-triggered reveal
+  const tiles = document.querySelectorAll('.tile');
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry, i) => {
+      if (entry.isIntersecting) {
+        const delay = Array.from(tiles).indexOf(entry.target) * 100;
+        setTimeout(() => entry.target.classList.add('revealed'), delay);
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+  tiles.forEach(tile => observer.observe(tile));
+</script>
+
+</body>
+</html>
