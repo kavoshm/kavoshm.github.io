@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>What Prompt Engineering Actually Means in Clinical AI — Kavosh Monfared</title>
+<meta name="description" content="Lessons from building clinical prompt patterns: why few-shot examples, chain-of-thought reasoning, and structured output formatting matter more in healthcare than anywhere else.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Prompt Engineering &middot; Healthcare AI</div>
+    <h1 class="article-title">What Prompt Engineering Actually Means When Lives Are on the Line</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; April 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">I used to think prompt engineering was a buzzword -- a fancy way of saying "write better instructions." Then I watched a zero-shot prompt misclassify a COPD exacerbation with hypoxia as "emergency" instead of "urgent," which in a real triage system would mean the difference between a resuscitation bay and a priority exam room. Four words of calibration context in the prompt fixed it completely. That was when I started taking this discipline seriously.</p>
+
+    <p>Over the past few months, I built a systematic prompt engineering toolkit for clinical AI applications. Five core patterns, tested against synthetic clinical notes across multiple acuity levels. This post shares what I learned about why prompt engineering in healthcare is a fundamentally different discipline than prompt engineering for chatbots or content generation.</p>
+
+    <h2>The Stakes Are Different Here</h2>
+
+    <p>In most prompt engineering contexts, a mediocre prompt produces a mediocre output. The user reads it, thinks "that could be better," and tries again. In clinical AI, the output feeds into a triage system, an EHR, or a clinical decision support tool. There is no human casually reading and retrying. The output is consumed programmatically, and errors propagate silently downstream.</p>
+
+    <p>This changes everything about how you design prompts. You are not optimizing for "sounds good" -- you are optimizing for deterministic correctness across a distribution of clinical presentations. A prompt that works beautifully for chest pain but mishandles psychiatric presentations is not a good prompt. It is a liability.</p>
+
+    <h2>Five Patterns That Actually Work</h2>
+
+    <p>I tested five system prompt strategies against the same set of clinical notes: minimal, persona-based, constraint-heavy, template-driven, and safety-first. The results were instructive in ways I did not expect.</p>
+
+    <p><strong>Template-driven prompts produced the most structurally consistent output</strong> -- 98% of responses matched the expected JSON schema. This makes sense in retrospect: when you give the model an explicit output template with field names, types, and example values, it has the least room for creative interpretation. For clinical AI, creative interpretation is usually a bug, not a feature.</p>
+
+    <p><strong>Safety-first prompts scored highest on safety compliance (96%) but sacrificed clinical detail.</strong> The system prompt opened with safety constraints -- "never provide a definitive diagnosis," "always flag uncertainty," "include contraindication warnings." The model took these instructions so seriously that it hedged everything. A clear-cut STEMI presentation got caveats about atypical presentations. Clinicians told me this was worse than unhelpful -- excessive hedging dilutes the signal when real uncertainty exists.</p>
+
+    <p><strong>Persona-based prompts generated the most actionable clinical recommendations</strong> -- 92% of outputs included specific next steps a clinician could act on. Telling the model "you are a board-certified emergency physician" activated knowledge patterns that generic prompts did not. The model used appropriate medical terminology, referenced relevant clinical guidelines, and structured its reasoning the way an actual ED physician would.</p>
+
+    <p>The minimal prompt, predictably, underperformed across every dimension. The lesson: ambiguity in a clinical prompt is not just suboptimal, it is dangerous. The model will fill gaps with its own interpretation, and its interpretation is not calibrated to your clinical context.</p>
+
+    <h2>Few-Shot Changes Everything</h2>
+
+    <p>The single most impactful technique I found was few-shot prompting for clinical classification tasks. Zero-shot triage classification across six synthetic notes achieved 83% accuracy. Adding four labeled examples in the prompt brought it to 100%.</p>
+
+    <p>The specific failure case was revealing. Zero-shot misclassified a COPD exacerbation as "emergency" when the correct triage category was "urgent." Without calibration examples, the model's threshold for "emergency" was lower than a clinical triage protocol would dictate. The few-shot examples implicitly taught the model where the boundary sits between urgent and emergency -- not through explicit rules, but through demonstration.</p>
+
+    <p>This is the key insight: <strong>in traditional ML, you need thousands of labeled examples. With LLMs, 3-5 well-chosen examples in the prompt achieve comparable classification accuracy for clinical tasks.</strong> But "well-chosen" is doing a lot of work in that sentence. The examples must span the decision boundaries. Four examples of clear-cut emergency cases teach the model nothing about the urgent/non-urgent boundary. You need examples that illustrate the hard cases -- the ones where a naive classifier would get confused.</p>
+
+    <h2>Chain-of-Thought as Audit Trail</h2>
+
+    <p>Chain-of-thought prompting improved accuracy on ambiguous clinical scenarios, catching two critical cases that direct classification missed entirely. One was a subtle acute coronary syndrome presentation masked by a GERD history -- the patient presented with epigastric pain, and direct classification assigned urgency 3. CoT classification walked through the symptoms, noticed the diaphoresis and non-specific ST changes, considered the cardiac risk factors, and correctly assigned urgency 5.</p>
+
+    <p>But accuracy improvement is actually the secondary benefit. The primary benefit in healthcare is the audit trail. When a clinical AI system assigns urgency 5 to a case, someone will eventually ask "why?" CoT prompting gives you that answer for free. The reasoning is right there in the output -- symptoms considered, risk factors weighed, differential diagnoses evaluated. In a regulated environment, this is not a nice-to-have. It is a compliance requirement.</p>
+
+    <p>I now use CoT prompting for every clinical classification task, even when direct classification achieves acceptable accuracy. The marginal cost of generating reasoning tokens is trivial compared to the value of having an auditable decision trace.</p>
+
+    <h2>Structured Output Is Non-Negotiable</h2>
+
+    <p>Early in this project, I treated structured output as a convenience -- nice to have the model return JSON, but we could always parse free text if needed. I was wrong. Downstream systems -- EHRs, FHIR APIs, clinical dashboards -- consume structured data. Every time you parse free text from an LLM, you introduce a fragile extraction step that will break on edge cases.</p>
+
+    <p>The fix is to enforce structured output in the prompt itself. JSON output formatting with explicit field names and types eliminates the parsing step entirely. Combined with temperature=0 for determinism, you get outputs that feed directly into your data pipeline without post-processing.</p>
+
+    <p>One non-obvious detail: I found that including a complete example JSON object in the system prompt produced more reliable schema adherence than describing the schema in natural language. Showing the model what you want is more effective than telling it, even for something as structured as a JSON schema.</p>
+
+    <h2>What I Got Wrong Initially</h2>
+
+    <p>Honest accounting of mistakes. First, I initially tested prompts against a single clinical note and declared them "working." One note is not a test suite. A prompt that handles a straightforward MI presentation may completely fail on an ambiguous psychiatric case. I learned to test every prompt against at least five notes spanning different acuity levels, specialties, and degrees of ambiguity.</p>
+
+    <p>Second, I underestimated the importance of negative examples in few-shot prompts. Showing the model what a correct classification looks like is half the job. Showing it what an incorrect classification looks like -- and why it is incorrect -- is the other half. This is especially true for clinical triage, where the model needs to understand not just the categories but the boundaries between them.</p>
+
+    <p>Third, I spent too long optimizing prompts for general-purpose models when the real leverage was in domain-specific prompt design. A prompt written by someone who understands clinical workflows will outperform an "optimized" prompt written by someone who does not, every single time. Clinical domain expertise is not optional in this work.</p>
+
+    <h2>The Bottom Line</h2>
+
+    <p>Prompt engineering for healthcare AI is not about clever tricks or magic words. It is about systematic design: defining precise output schemas, calibrating decision boundaries with well-chosen examples, generating auditable reasoning traces, and testing against a representative distribution of clinical cases. The techniques are straightforward. The discipline of applying them rigorously -- especially when deadlines are tight and the demo already looks good -- is the hard part.</p>
+
+    <p>Start with template-driven prompts for structural consistency. Add few-shot examples to calibrate clinical judgment. Use chain-of-thought for auditable reasoning. Set temperature to 0. Test against edge cases, not just happy paths. It is not glamorous, but it is the foundation everything else gets built on.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

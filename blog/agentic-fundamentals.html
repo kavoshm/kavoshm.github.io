@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Building Clinical AI Agents: Function Calling, Tools, and the Guardrails That Matter — Kavosh Monfared</title>
+<meta name="description" content="What I learned building ReAct agents with clinical tools: why function calling eliminates parsing fragility, how tool descriptions are prompts, and the guardrails that keep healthcare agents safe.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Agentic AI &middot; Healthcare</div>
+    <h1 class="article-title">Building Clinical AI Agents: Function Calling, Tools, and the Guardrails That Matter</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; June 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">The first version of my clinical entity extraction used regex to parse LLM output. The prompt said "return medications as a comma-separated list," and I wrote a regex to split on commas. It worked until the model returned "metformin 1000mg, twice daily, with meals" -- the commas inside the dosage instruction broke the parser, and the system recorded "twice daily" as a separate medication. Structured function calling eliminated this entire class of errors overnight. The model returns typed JSON that my code executes deterministically. No parsing. No regex. No ambiguity.</p>
+
+    <p>This post covers three building blocks of agentic clinical AI: function calling for structured extraction, custom tool design for medical knowledge lookups, and the ReAct agent pattern that ties them together. More importantly, it covers the guardrails that keep these systems safe in a healthcare context -- because an agent that can take actions is an agent that can take wrong actions.</p>
+
+    <h2>Function Calling Eliminates Parsing Fragility</h2>
+
+    <p>The OpenAI function calling API lets you define JSON schemas for the structured data you want the model to extract. Instead of prompting the model to "return a JSON object with medications," you define a schema with field names, types, required fields, and enumerations. The model returns structured calls that match the schema, and your code executes them deterministically.</p>
+
+    <p>The difference in reliability is dramatic. With free-text prompting, I was parsing LLM output with a combination of json.loads() wrapped in try/except, regex fallbacks, and manual string cleaning. About 3-5% of responses required fallback parsing, and about 0.5% failed entirely. With function calling using strict mode, schema adherence is guaranteed by the API. Zero parsing failures in thousands of test cases.</p>
+
+    <p>For clinical extraction specifically, the schema encodes domain constraints. A medication field has typed sub-fields: name (string), dosage (string), route (enum: oral, IV, IM, subcutaneous, topical), and frequency (string). The model cannot return a medication without a route because the schema requires it. This is a fundamentally different kind of reliability than prompting -- instead of hoping the model includes the right fields, you require it structurally.</p>
+
+    <p>I tested function calling against a free-text clinical note with significant complexity: 8 active medications, 6 conditions, 3 allergies with severity ratings, and multiple risk factors. The function calling pipeline extracted 6 medications correctly (2 were discontinued and correctly excluded), 5 conditions with validated ICD-10 codes, and 3 allergies with appropriate risk stratification. This was accomplished through 17 tool calls orchestrated by the agent over 22 reasoning steps.</p>
+
+    <h2>Tool Descriptions Are Prompts</h2>
+
+    <p>This was the most surprising lesson from building the tool ecosystem. The description you give a tool is not documentation for humans -- it is a prompt for the LLM. The agent reads tool descriptions to decide which tool to call and when. A poorly described tool gets called at the wrong time or with the wrong inputs.</p>
+
+    <p>I built three clinical tools: an ICD-10 lookup that maps condition names to billing codes, a drug interaction checker that evaluates medication combinations for safety, and a FHIR validator that checks resource structure before writing to an EHR. Each tool has a single responsibility, typed inputs via Pydantic, and informative error handling.</p>
+
+    <p>The ICD-10 lookup tool initially had the description "Look up ICD-10 codes." The agent called it correctly about 70% of the time. I changed the description to "Map a clinical condition or diagnosis name to its ICD-10-CM billing code. Input should be the condition name as it appears in the clinical note, not an abbreviation. Returns the code, full description, and category." The success rate jumped to 95%. The additional context told the agent exactly when to use the tool (for condition-to-code mapping), what format the input should be (full name, not abbreviation), and what to expect back.</p>
+
+    <p>The drug interaction checker required even more careful description work. I had to specify that the tool accepts a list of medications (not pairs), that it checks all pairwise interactions in a single call, and that results include severity levels (major, moderate, minor) with recommended clinical actions. Without these details, the agent would call the tool once per medication pair instead of once with the full list, quadrupling the number of API calls for a patient on four medications.</p>
+
+    <h2>The ReAct Agent in Clinical Context</h2>
+
+    <p>The ReAct pattern -- Reasoning, Acting, Observing in a loop -- transforms a passive LLM into an active system that can gather information, make decisions, and synthesize findings. For clinical intake processing, the agent receives a patient record and autonomously decides what to investigate.</p>
+
+    <p>The reasoning trace for a complex case (a patient on 8 medications with 6 conditions) was 22 steps long. The agent first extracted entities from the clinical note using function calling. Then it looked up ICD-10 codes for each condition, checking each against the authoritative code set rather than trusting its own knowledge. It checked drug interactions across all medications, discovering two major and one moderate interaction. It built FHIR resources for each entity and validated them. Finally, it synthesized everything into a structured clinical summary with alerts.</p>
+
+    <p>What impressed me most was the agent's ability to chain reasoning across tool results. After the drug interaction checker flagged warfarin-ibuprofen as a major interaction, the agent connected this to the elevated INR finding from the lab values and the elevated creatinine indicating renal impairment. The synthesis -- "high hemorrhagic risk due to supratherapeutic anticoagulation compounded by NSAID-anticoagulant interaction and impaired renal clearance" -- required integrating information from three different tool calls. A static pipeline would need explicit logic for this kind of cross-cutting inference.</p>
+
+    <h2>Guardrails That Are Non-Negotiable</h2>
+
+    <p>An agent that can take actions is an agent that can take wrong actions. In healthcare, wrong actions have consequences. These are the guardrails I consider non-negotiable for clinical agents.</p>
+
+    <p><strong>Maximum iteration limits.</strong> I set a hard cap of 10 iterations for clinical tasks. Without this, a confused agent can loop indefinitely -- calling the same tool with slightly different inputs, accumulating cost and latency without converging on an answer. Ten iterations is generous for clinical extraction (most cases complete in 5-7), and the hard cap prevents runaway behavior.</p>
+
+    <p><strong>Timeout limits.</strong> Each tool call has a 30-second timeout. The overall agent run has a 2-minute timeout. These prevent hanging on failed API calls or network issues. In a clinical setting where a user is waiting for results, a 2-minute timeout is already generous.</p>
+
+    <p><strong>Full audit logging.</strong> Every tool call is logged with timestamp, input arguments, output result, and latency. This is not optional for HIPAA compliance. When someone asks "why did the system flag this medication combination?", you need to show the exact tool call, its inputs, and its output. The reasoning trace is the audit trail.</p>
+
+    <p><strong>Never trust LLM-generated clinical codes.</strong> The agent looks up ICD-10 codes using the lookup tool rather than generating them from its training data. LLMs produce plausible but sometimes invalid codes -- a code that follows the ICD-10 format but does not exist in the official code set. The lookup tool validates against the authoritative database. This is a hard rule: every clinical code in the system's output must trace back to a validated lookup, never to the model's own generation.</p>
+
+    <p><strong>Graceful degradation over silent failure.</strong> When a tool call fails, the tool returns a structured error with enough context for the agent to decide what to do. "Drug interaction check failed: medication 'buprenorphine/naloxone' not found in database. Suggest checking individual components separately." This is infinitely more useful than a bare exception. The agent can recover -- it retries with individual components and succeeds. Silent failure, where the system omits a result without flagging it, is the most dangerous failure mode in clinical AI.</p>
+
+    <h2>The Cost of Autonomy</h2>
+
+    <p>Agents are significantly more expensive than static pipelines. The 22-step intake processing run made 17 tool calls, each involving an LLM inference to decide the next action. A static pipeline that extracts entities, looks up codes, and checks interactions in a predetermined order would use 4-5 LLM calls. The agent uses 3-4x more compute for the same task.</p>
+
+    <p>The trade-off is flexibility. The agent handles edge cases that a static pipeline cannot anticipate. When it encounters a medication it does not recognize, it reasons about alternatives. When a condition maps to multiple possible ICD-10 codes, it considers the clinical context to select the most specific one. A static pipeline would need explicit branching logic for each edge case, and you would never enumerate them all.</p>
+
+    <p>My rule: use agents for complex, variable tasks where edge cases are common and clinical reasoning is required. Use static pipelines for routine, predictable tasks where the processing steps are well-defined. Clinical intake processing with polypharmacy patients? Agent. Batch classification of triage urgency levels? Static pipeline.</p>
+
+    <h2>What I Would Do Differently</h2>
+
+    <p>If I were starting over, I would invest more time in tool testing before building the agent. I spent too long debugging agent behavior that was actually caused by tool issues -- imprecise descriptions, unhelpful error messages, missing edge case handling. The agent is only as good as its tools. Getting the tools right first, with comprehensive test suites and clear descriptions, would have cut my development time by 30%.</p>
+
+    <p>I would also implement cost tracking from day one. I did not realize how quickly agent costs accumulate until I ran a batch of 50 patient records and the bill was unexpectedly high. Per-run cost tracking with budget caps should be part of the initial architecture, not an afterthought.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

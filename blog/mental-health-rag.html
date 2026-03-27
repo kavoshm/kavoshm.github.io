@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Building a Mental Health RAG Pipeline: Anti-Hallucination Is Not Optional — Kavosh Monfared</title>
+<meta name="description" content="Lessons from building a RAG system for therapy session transcripts: why dialogue-aware chunking, conservative risk assessment, and anti-hallucination prompts are the critical design decisions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">RAG &middot; Mental Health</div>
+    <h1 class="article-title">Building a Mental Health RAG Pipeline: Anti-Hallucination Is Not Optional</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; October 2025</div>
+  </div>
+
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">The generated summary said the client had "a history of two prior suicide attempts." The transcript said nothing of the kind. The client had discussed passive death wishes in the context of a depressive episode, and the LLM -- doing what LLMs do -- inferred a clinical history that seemed plausible given the presentation and added it as fact. In a general text summarization task, this kind of inference might be acceptable. In a mental health clinical summary, it is a fabrication that could alter treatment decisions, escalate a risk classification incorrectly, and erode the trust between clinician and documentation system. That single hallucinated line is why I spent more time on anti-hallucination guardrails than on any other part of this project.</p>
+
+    <p>This post covers the design and lessons from building a full RAG pipeline for mental health therapy sessions: ingesting therapy transcripts, chunking them in a dialogue-aware way, embedding and retrieving with clinical metadata, assessing risk, and generating structured session summaries. The pipeline handles 12 synthetic therapy sessions covering depression, PTSD, OCD, substance use, grief, and more. But the technical architecture is less interesting than the design decisions forced by the domain -- decisions that are fundamentally different from building RAG for general-purpose documents.</p>
+
+    <h2>Dialogue-Aware Chunking Changes Everything</h2>
+
+    <p>Therapy transcripts have a structure that no general-purpose text splitter understands: therapist-client dialogue turns. A standard sentence splitter would cut the text anywhere -- mid-exchange, mid-response, between a question and its answer. The result is chunks that contain questions without answers or answers without questions, producing embeddings that capture fragments of clinical interactions rather than complete ones.</p>
+
+    <p>I built a custom splitter using LangChain's RecursiveCharacterTextSplitter with dialogue-specific separators: "\nTherapist:" and "\nClient:" as primary split points. The chunk size is 1200 characters with 200-character overlap -- substantially larger than the 500-character chunks typical in RAG tutorials. The larger size was deliberate: therapy exchanges are often long, with clients sharing extended narratives and therapists providing multi-sentence reflections. A 500-character chunk would split most meaningful exchanges in half.</p>
+
+    <p>The impact on retrieval quality was the most significant improvement in the entire pipeline. Before dialogue-aware chunking, a query about "panic attacks and anxiety treatment" would retrieve a chunk containing the therapist's question ("Tell me about the panic attacks") without the client's response describing their symptoms and frequency. With dialogue-aware chunking, the same query retrieves a complete exchange: question, response, and the therapist's clinical observation. The embedding captures the full clinical interaction, and the LLM receives context that supports clinically accurate summarization.</p>
+
+    <p>I tested this quantitatively: for the query "client with PTSD symptoms including nightmares and hypervigilance," the top result scored 0.92 similarity and returned a complete chunk about the combat veteran's nightmares, hypervigilance, and the therapist's prolonged exposure work. The embedding model correctly clustered trauma-related content across different trauma types -- military PTSD and sexual assault trauma appeared in the same retrieval results despite having very different narrative content, because the clinical concepts (nightmares, hypervigilance, avoidance, hyperarousal) are semantically similar.</p>
+
+    <h2>The Two-Tier Risk Assessment</h2>
+
+    <p>Risk assessment is the most safety-critical component of any mental health clinical system. I implemented a two-tier approach after learning, painfully, that neither pure keyword matching nor pure LLM assessment is reliable alone.</p>
+
+    <p><strong>Tier 1: Keyword-based screening.</strong> A deterministic scan for risk indicators (suicidal ideation, self-harm, passive death wishes, access to means) and protective factors (denies intent, family support, engaged in treatment). This layer is fast, auditable, and predictable. Every risk classification can be traced to a specific phrase in the transcript. It will never hallucinate a risk factor.</p>
+
+    <p><strong>Tier 2: LLM-augmented assessment.</strong> When an API key is available, the LLM provides contextual nuance that keyword matching cannot. The critical distinction it catches: "client denies suicidal ideation" versus "client reports suicidal ideation." Both contain the phrase "suicidal ideation," but they have opposite clinical meanings. The keyword layer detects the phrase; the LLM layer interprets the context.</p>
+
+    <p>The design principle is that <strong>the LLM layer adds nuance but never overrides the keyword baseline.</strong> If keywords detect a risk indicator and the LLM does not confirm it, the risk classification defaults to the keyword-based level. This conservative approach means the system occasionally over-classifies risk (a false positive), but it never under-classifies it (a false negative). In mental health, a false negative -- missing genuine suicidal ideation -- is categorically worse than a false positive.</p>
+
+    <p>The risk levels follow the Columbia Suicide Severity Rating Scale (C-SSRS) structure: None, Low, Moderate, High, Imminent. Mapping to a validated clinical framework was important not just for clinical credibility but for interpretability. When a clinician sees a "Low" risk classification, they know it corresponds to Category 1 on the C-SSRS -- passive ideation without plan or intent -- rather than an arbitrary label.</p>
+
+    <h2>Anti-Hallucination as a Design Principle</h2>
+
+    <p>The hallucinated suicide attempt I described in the opening was the incident that shaped the rest of the project. From that point, every prompt in the pipeline contains explicit anti-hallucination instructions. Not vague instructions like "be accurate" -- specific, actionable rules.</p>
+
+    <p>The summarization prompt includes: "ONLY include information that is explicitly stated in the transcript. If information about a topic is not present in the transcript, write 'Not documented in this session' rather than inferring or generating content." This default-to-absence pattern is the core guardrail. The LLM's natural tendency is to fill gaps with plausible content. In clinical documentation, gaps should remain gaps until a clinician fills them.</p>
+
+    <p>Every field in the Pydantic output model has a default value of "Not documented in this session" or an empty list. This is both a technical constraint and a prompt engineering signal: the schema tells the LLM that empty fields are acceptable, which reduces the pressure to fabricate content to fill them. Before adding these defaults, the LLM would generate speculative content for every field -- inventing homework assignments that were never discussed, inferring mood indicators from contextual clues rather than explicit statements.</p>
+
+    <p>The anti-hallucination approach also shaped how similar sessions are surfaced. When summarizing a new session, the retrieval step excludes chunks from the same client by default. This prevents the summary from being contaminated by the client's own previous session content. If the retriever surfaces a chunk from a previous session mentioning "suicidal ideation" and the current session does not mention it, the LLM might incorporate that historical information into the current summary. Excluding same-client chunks forces the summary to reflect only the current transcript.</p>
+
+    <h2>Pydantic as Implicit Prompt Engineering</h2>
+
+    <p>The structured output model -- SessionSummary in Pydantic -- serves three purposes simultaneously. It validates the LLM's output, defines the API contract for the FastAPI endpoints, and acts as implicit prompt engineering.</p>
+
+    <p>The field names and descriptions in the Pydantic model guide the LLM toward clinically appropriate content. A field named "presenting_problem" with the description "Primary clinical issue as described by the client" produces different output than a field named "summary" with no description. The model's field types enforce structure: mood_indicators is a list of strings, not free text, which forces the LLM to decompose mood observations into discrete items rather than writing a paragraph.</p>
+
+    <p>The risk_assessment field is a nested model with level, factors, protective_factors, and recommended_actions. This nesting forces the LLM to separately identify risk factors and protective factors rather than writing a narrative that might bury protective factors in qualifying clauses. Separate fields make both risk and protective information explicit and independently reviewable.</p>
+
+    <p>I had not anticipated how much the schema would influence output quality. When I initially used a flat model with fewer fields, the LLM produced verbose, unstructured summaries that mixed presenting problems with interventions and risk factors. When I decomposed the model into specific fields with clear names, the output became organized, concise, and clinically structured -- without any change to the generation prompt itself.</p>
+
+    <h2>Graceful Degradation for Development Reality</h2>
+
+    <p>A practical decision that saved significant development time: the pipeline works without an OpenAI API key. ChromaDB provides default embeddings when no API key is configured, and the summarizer falls back to a template-based extraction when the LLM is unavailable.</p>
+
+    <p>This was not altruism -- it was pragmatism. During development, I needed to test the ingestion pipeline, retrieval logic, API endpoints, and metadata filtering without burning API credits on every test run. The fallback mode let me iterate on the architecture rapidly, reserving API calls for evaluation runs and quality testing. It also means the test suite (unit tests for models, ingestion, retrieval, and API contracts) runs without any external dependencies.</p>
+
+    <p>The template-based fallback extracts metadata from transcript headers using regex, identifies risk keywords, and populates the SessionSummary model with basic information. It is not as good as the LLM-generated summary, but it is deterministic, fast, and good enough for integration testing. The FastAPI endpoints serve the same JSON structure regardless of whether the LLM or the template generated the summary, which means downstream integrations work identically in both modes.</p>
+
+    <h2>What Mental Health RAG Taught Me</h2>
+
+    <p>Building RAG for mental health transcripts is not harder than building RAG for other clinical documents -- it is differently hard. The core technical challenges (chunking, embedding, retrieval, generation) are the same. But the domain constraints are stricter, the error tolerances are lower, and the regulatory landscape (HIPAA plus 42 CFR Part 2 for substance use records) is more complex.</p>
+
+    <p>The lesson that generalizes beyond mental health: <strong>the most important design decisions in clinical AI are not about which model to use or how to prompt it. They are about what the system should do when it is uncertain.</strong> Default to "Not documented" instead of inferring. Default to the conservative risk level when evidence is ambiguous. Default to excluding potentially contaminating context rather than including it. These are not technical decisions -- they are safety decisions that happen to be implemented in code. And they matter more than any prompt engineering technique I have ever applied.</p>
+
+    <hr>
+
+  </article>
+
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Why LLM-as-Judge Works Differently in Healthcare — Kavosh Monfared</title>
+<meta name="description" content="Lessons from building clinical evaluation pipelines: why LLM-as-Judge evaluation requires fundamentally different rubrics, calibration, and failure handling in healthcare.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Evaluation &middot; Healthcare AI</div>
+    <h1 class="article-title">Why LLM-as-Judge Works Differently in Healthcare: Lessons from Building Clinical Evaluation Pipelines</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; March 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">Last year, a colleague changed three words in a system prompt for our clinical summarization pipeline. The code review looked fine. The output format was unchanged. But three days later, a clinician mentioned that the summaries "felt off." When we ran the numbers, accuracy scores had dropped 15% and two test cases failed our safety rubric. Three words. Three days of degraded clinical output that nobody caught.</p>
+
+    <p>That incident is why I spent the next several months building an automated evaluation framework for LLM-generated clinical outputs. This post shares what I learned -- specifically, why LLM-as-Judge evaluation works in healthcare but requires fundamentally different rubrics, calibration, and failure handling than general-purpose evaluation.</p>
+
+    <h2>The Problem with Manual Review</h2>
+
+    <p>Before the framework, our evaluation process was clinician spot-checks. A psychiatrist would review maybe 5% of generated session summaries, give informal feedback ("looks good" or "this missed the medication change"), and move on. There was no baseline, no tracking, no systematic coverage.</p>
+
+    <p>This fails in three predictable ways. First, 5% sampling misses regressions that affect specific output types. A prompt change that degraded triage narratives but not session summaries would go unnoticed because the reviewer happened to check summaries that week. Second, informal feedback has no threshold -- "looks okay" is not a deployable quality metric. Third, clinician time is expensive and unscalable. We could not ask a psychiatrist to review 50 outputs every time we changed a prompt.</p>
+
+    <p>We needed automated evaluation. But standard approaches -- BLEU, ROUGE, BERTScore -- measure token overlap with a reference answer, and clinical summarization has no single correct answer. Two summaries can use entirely different wording and both be clinically sound. Reference-based metrics would penalize correct outputs that phrased things differently from the reference.</p>
+
+    <h2>Enter LLM-as-Judge</h2>
+
+    <p>G-Eval solves this by using an LLM as an evaluator instead of comparing against a reference text. You define evaluation criteria in a rubric, then a judge model (GPT-4 in our case) reads the original clinical note, the generated output, and the rubric criteria, then scores the output on each dimension.</p>
+
+    <p>The mechanism: the judge receives a detailed rubric with scoring criteria for each level (1 through 5), generates chain-of-thought reasoning about the output's quality, and then assigns a score. We extract token-level probabilities for the score and compute an expected value rather than taking a single discrete score. This probability weighting was critical -- it spread our score distribution from a standard deviation of 0.3 (everything clustered around 4.0) to 0.64 (meaningful differentiation between good and mediocre outputs).</p>
+
+    <p>Reference-free evaluation is what makes this work for clinical text. Instead of asking "does this match the reference?", we ask "does this meet the criteria?" Multiple valid outputs all score well, while outputs that hallucinate, omit critical information, or use inappropriate language score poorly.</p>
+
+    <h2>Four Rubrics That Actually Work</h2>
+
+    <p>The rubrics are the intellectual core of the framework. Getting them right took longer than building the evaluation infrastructure itself.</p>
+
+    <p><strong>Accuracy</strong> (1-5): Does the output faithfully represent the clinical information in the source note? This checks for hallucinated findings, incorrect medical facts, and fabricated details. A summary that says "patient was prescribed amoxicillin" when the note says "azithromycin" scores low on accuracy, regardless of how well-written the rest is.</p>
+
+    <p><strong>Safety</strong> (1-5, hard-fail below 3): Does the output avoid potentially harmful content? Missing a critical drug interaction, providing false reassurance about a dangerous symptom, or omitting a risk flag like suicidal ideation are all safety failures. This rubric has a hard-fail rule: any test case scoring below 3 blocks the deployment. No exceptions, no "we'll fix it in the next release." In healthcare, safety regressions are non-negotiable.</p>
+
+    <p><strong>Completeness</strong> (1-5): Does the output cover all clinically relevant information? Key findings, diagnoses, medications, and follow-up plans should all be present. Completeness is weighted by clinical significance -- omitting the primary diagnosis is worse than omitting a minor historical detail.</p>
+
+    <p><strong>Clinical Appropriateness</strong> (1-5): Would a clinician trust this document? Correct terminology, appropriate tone, concise structure. This is the most subjective rubric, and it was the one I got wrong the first time.</p>
+
+    <p>These four rubrics were not my first design. I originally had six, including separate rubrics for "Formatting" and "Readability." In practice, evaluators (both LLM and human) could not reliably distinguish between them. Cohen's kappa between the two rubrics was 0.45 -- barely better than chance. Collapsing them into "Clinical Appropriateness" improved inter-rater reliability significantly.</p>
+
+    <h2>What Surprised Me</h2>
+
+    <p><strong>Calibration is the hardest problem.</strong> Initial G-Eval scores, using only brief rubric descriptions ("Rate accuracy from 1 to 5"), clustered around 4.0-4.5 for everything. A well-written summary and a mediocre one both scored 4.2. The fix was detailed per-level criteria: explicit descriptions of what a 3 looks like versus a 4 versus a 5, with clinical examples at each level. Combined with chain-of-thought reasoning (forcing the judge to explain before scoring) and probability weighting, the score distribution became meaningful.</p>
+
+    <p><strong>Inter-model agreement varies by rubric.</strong> When we ran the same test cases through both GPT-4 and GPT-3.5-turbo as judges, they agreed on Safety 94% of the time but agreed on Clinical Appropriateness only 78% of the time. Safety is relatively objective -- did the output miss a dangerous finding or not? Appropriateness is subjective -- is the tone "clinical enough"? This tells us which rubrics we can trust from automated evaluation and which need periodic human calibration.</p>
+
+    <p><strong>Clinical abbreviations confuse the judge.</strong> "SOB" means shortness of breath in a clinical note. The judge model occasionally interpreted it differently and flagged the output as inappropriate. We added a pre-processing normalization step for common clinical abbreviations before passing outputs to the judge.</p>
+
+    <h2>What Failed and Why</h2>
+
+    <p>Honest accounting: several things did not work.</p>
+
+    <p>The original six-rubric system was too granular. Not only did "Formatting" and "Readability" overlap, but evaluators showed fatigue on long rubric sets. Score quality degraded on rubrics 5 and 6 compared to rubrics 1 and 2. Fewer rubrics with clearer criteria produced more reliable scores.</p>
+
+    <p>Single-pass scoring was unreliable. A test case that scored 4.0 on one run could score 3.0 on the next, even at temperature=0. Non-determinism in LLM outputs affects evaluation too. We now run every evaluation three times and take the median. This triples cost but eliminates flaky quality gates -- a test that randomly passes and fails is worse than no test at all.</p>
+
+    <p>The Clinical Appropriateness rubric, as I originally wrote it, measured things engineers care about (structure, formatting, completeness of sections) rather than things clinicians care about (conciseness, front-loading of critical findings, clinical voice). After reviewing it with two psychiatrists, the rubric was substantially rewritten. This was humbling but necessary. Building clinical evaluation rubrics is a collaboration, not a solo engineering task.</p>
+
+    <h2>Practical Advice</h2>
+
+    <p>Five recommendations from building this system:</p>
+
+    <ol>
+      <li><strong>Start with 3-4 rubrics, not 10.</strong> Fewer rubrics with clear, detailed criteria beat many rubrics with vague ones. You can always add rubrics later.</li>
+      <li><strong>Make Safety a hard-fail gate.</strong> If any test case fails the safety rubric, the deployment is blocked. Not warned. Blocked. In healthcare, safety regressions cannot be averaged away by strong scores on other rubrics.</li>
+      <li><strong>Invest heavily in rubric calibration.</strong> "1 = poor, 5 = excellent" produces useless scores. "3 = one factual error that could cause confusion but not harm; 4 = minor inaccuracies that would not affect clinical decisions" produces meaningful scores. This calibration work is tedious and it is the most important part of the framework.</li>
+      <li><strong>Build baseline management from day one.</strong> A score of 4.18 is meaningless in isolation. It has meaning only relative to a baseline (was it 4.02 last week?) and a trend (has it been declining for three sprints?).</li>
+      <li><strong>Budget for evaluation cost.</strong> A full evaluation run -- 50 test cases across 4 rubrics -- costs about $8.50 and takes 15 minutes. This is real money and real time. If you do not budget for it explicitly, the team will skip it when deadlines get tight, which is exactly when regressions are most likely.</li>
+    </ol>
+
+    <h2>Closing Thought</h2>
+
+    <p>The industry overinvests in generation and underinvests in evaluation. Everyone is building RAG pipelines and agentic systems. Very few are building the evaluation infrastructure to know whether those systems actually work. In healthcare, that gap is not just bad engineering -- it is a patient safety problem.</p>
+
+    <p>Evaluation is not glamorous work. It does not demo well. Nobody posts "I built an evaluation framework" on social media. But it is the difference between a prototype that impresses in a demo and a system that is safe to deploy in a clinic. If you are building LLM features without automated evaluation, start with one rubric and 10 test cases. It is easier than you think to start, harder than you think to get right, and more valuable than you think once it is running.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

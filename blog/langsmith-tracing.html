@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LangSmith Tracing in Practice: What I Learned About Observability for LLM Pipelines — Kavosh Monfared</title>
+<meta name="description" content="Building end-to-end observability for clinical LLM pipelines -- tracing as DAGs not flat logs, the six-step debugging workflow, token analysis for cost optimization, and why local tracing fallback matters.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Observability &middot; LangSmith</div>
+    <h1 class="article-title">LangSmith Tracing in Practice: What I Learned About Observability for LLM Pipelines</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; January 2026</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">A clinical note classification pipeline started returning "Routine" for notes that should have been classified as "Emergency." The quality scores dropped, the CI gate caught it, but we could not figure out why. The prompts had not changed. The model had not changed. The input notes were the same test set we had used for months. It took four hours of investigation to discover that an upstream data preprocessing step was silently truncating long notes, cutting off the chief complaint section that contained the emergency indicators. Four hours. With proper tracing, it would have taken four minutes.</p>
+
+    <p>That incident is what convinced me to invest in end-to-end observability for our LLM pipelines. This post covers what I built, what I learned, and the specific debugging patterns that turned trace data from "nice to have" into "essential infrastructure."</p>
+
+    <h2>Traces Are DAGs, Not Flat Logs</h2>
+
+    <p>The most important conceptual shift in LLM observability is understanding that traces are directed acyclic graphs, not flat log lines. A clinical note processing pipeline has a run tree: validate_input calls classify_note, which calls format_prompt, which calls llm_invoke, which calls parse_output. Each step is a span with a parent-child relationship, timing data, and captured inputs and outputs.</p>
+
+    <p>Flat logs -- INFO: classifying note, INFO: classification complete -- tell you that something happened. Trace DAGs tell you what happened at each step, what the inputs and outputs were, how long each step took, and where in the hierarchy a failure occurred. When the classification pipeline was producing wrong results, flat logs showed "classification complete: Routine." The trace DAG would have shown that the input to the classify_note step was a truncated note missing the chief complaint section, immediately pointing to the preprocessing step as the culprit.</p>
+
+    <p>This is not a theoretical distinction. In practice, LLM pipeline failures almost always manifest at the output but originate upstream. The output is wrong, but the model did exactly what it was asked to do -- it was asked the wrong question because an upstream step produced bad input. Traces with captured I/O at every step make this causal chain visible.</p>
+
+    <h2>The Six-Step Debugging Workflow</h2>
+
+    <p>I codified a systematic debugging workflow that turned ad-hoc investigation into a repeatable process. Six steps: identify the failure, find the trace, isolate the span, read the I/O, diagnose the root cause, and fix with validation.</p>
+
+    <p>The key insight is step four: <strong>read the I/O.</strong> When a pipeline produces an incorrect output, the natural instinct is to examine the prompt or the model configuration. But in my experience, the majority of LLM pipeline failures are data problems, not model problems. The model received malformed input, or truncated input, or input missing context that the prompt assumes is present. Reading the exact input to the failing step -- not the pipeline input, but the specific step input -- reveals the problem immediately in most cases.</p>
+
+    <p>The debugging workflow applied to three real production issues in our clinical pipeline showed a consistent pattern. Issue one: entity extraction missed a medication. Trace showed the extraction step received a note where the medication section was reformatted by preprocessing, breaking the pattern the extraction prompt expected. Issue two: summaries were unusually short. Trace showed the max_tokens parameter had been accidentally reduced in a configuration update. Issue three: classification accuracy dropped. Trace showed the truncation issue I described in the introduction. In all three cases, the root cause was visible in the trace I/O within minutes. Without traces, each investigation took hours of hypothesis testing.</p>
+
+    <h2>Token Analysis for Cost Optimization</h2>
+
+    <p>Tracing captures token counts per step, and analyzing these across pipeline executions revealed optimization opportunities I would not have found otherwise. In our clinical note processing pipeline, entity extraction consumed 42% of total tokens -- 525 tokens out of a 1,250-token total pipeline execution. This was disproportionate to the complexity of the extraction task.</p>
+
+    <p>Digging into the trace data showed why: the extraction prompt included extensive few-shot examples and a detailed schema description, adding roughly 350 tokens of fixed overhead per call. The actual clinical note content was only 175 tokens on average. The prompt was 2x the input. By distilling the few-shot examples into a more concise format and moving the schema description to the system message (which is cached by some providers), we reduced the extraction step's token consumption by 35% without affecting extraction quality.</p>
+
+    <p>The broader lesson is that token analysis is the LLM equivalent of database query profiling. You know your system is spending money, but without per-step visibility, you do not know where. The 42% figure for entity extraction was invisible before tracing. After tracing, it was obvious, and the optimization was straightforward.</p>
+
+    <p>Input tokens dominated output tokens at roughly a 2.7:1 ratio across our pipeline. This is typical for clinical pipelines where the input context (clinical notes, system prompts, few-shot examples) is substantial and the output (classifications, structured entities, summaries) is concise. The optimization focus should be on input token reduction -- more concise prompts, better context management, caching of static prompt components.</p>
+
+    <h2>The Local Tracing Fallback</h2>
+
+    <p>LangSmith is excellent for tracing in environments where cloud connectivity is available and data can leave the network. Clinical environments often have neither. HIPAA compliance, network isolation, and data residency requirements mean that sending trace data containing clinical note content to a cloud service is not always permissible, or at minimum requires a thorough compliance review.</p>
+
+    <p>This is why I built a local tracing fallback that provides a LangSmith-compatible interface but writes traces to local JSON files instead of the cloud. The switching mechanism is an environment variable: set TRACE_BACKEND=local and traces go to the local filesystem. Set LANGCHAIN_TRACING_V2=true with an API key and traces go to LangSmith. The application code does not change between backends.</p>
+
+    <p>The local backend captures the same data: run tree structure, parent-child relationships, timing data, inputs, outputs, and token counts. The trace analyzer processes both formats identically. The primary loss compared to LangSmith is the UI -- you do not get the interactive run tree visualization, the filtering, or the shared team workspace. You get JSON files that the analyzer turns into performance summaries, latency reports, and anomaly detection results.</p>
+
+    <p>In practice, most of the value of tracing comes from the data capture, not the UI. The ability to inspect the exact input to a failing step, to see token consumption per step, and to identify latency bottlenecks is available in both backends. The LangSmith UI is a significant quality-of-life improvement for interactive debugging, but the local fallback provides 80% of the value with zero cloud dependency.</p>
+
+    <h2>Anomaly Detection in Trace Data</h2>
+
+    <p>The trace analyzer includes simple anomaly detection: flagging latency outliers and token usage spikes. These are not machine learning models -- they are statistical thresholds based on rolling percentiles. If a step's latency exceeds the 95th percentile by 3x, it is flagged. If token usage for a step exceeds the 95th percentile by 2x, it is flagged.</p>
+
+    <p>The latency anomalies caught two genuine issues that would have been invisible otherwise. First, occasional API timeout retries that doubled the latency of specific runs. The pipeline appeared to complete successfully, but one in twenty runs took 3x longer. The anomaly flag led to adding explicit retry logging and configuring timeout thresholds. Second, a gradual latency increase over two weeks that turned out to correlate with increasing note length in the test set. The notes were getting longer as clinicians added more detailed histories, and the pipeline was slower because of more tokens per call. Without the trend visibility from anomaly detection, this would have been noticed only when latency became user-facing.</p>
+
+    <p>Token usage anomalies caught one issue: a single clinical note that was 5x longer than average (a complex geriatric patient with extensive medical history) was consuming disproportionate tokens and occasionally triggering context window limits. The anomaly flag led to adding a note length check at the pipeline entrance, with routing to a summarize-first path for notes exceeding a configurable threshold.</p>
+
+    <h2>What I Would Build Next</h2>
+
+    <p>Three features I wish I had built from the start.</p>
+
+    <p>First, <strong>trace-based regression detection.</strong> Currently, quality regressions are detected by the evaluation framework, and root causes are investigated using traces. These are separate workflows. Ideally, the evaluation framework would automatically pull the traces for any output that scores below a threshold, creating a combined report showing the quality failure and the step-by-step execution that produced it. This eliminates the manual step of finding the trace for a flagged output.</p>
+
+    <p>Second, <strong>trace comparison.</strong> When investigating why output quality changed between two prompt versions, I want to compare the traces side by side: same input note, different pipeline configurations, aligned at the step level. This would show exactly where the execution diverges -- does the new prompt produce different intermediate outputs at the extraction step, or does the difference only appear at the summarization step? Currently, this comparison is manual.</p>
+
+    <p>Third, <strong>cost attribution.</strong> The token analysis shows where tokens are consumed per step, but I want to see cost attribution per clinical note type, per classification category, and per pipeline configuration. Emergency notes might cost 3x more than Routine notes because they tend to be longer and more complex. This kind of cost visibility is essential for budgeting and for demonstrating the business case for optimization work.</p>
+
+    <h2>The Fundamental Lesson</h2>
+
+    <p>Observability for LLM pipelines is not logging with extra steps. It is a different kind of visibility into a different kind of system. LLM pipelines fail in ways that traditional software does not: the output is wrong but structurally valid, the error originated three steps upstream from where it manifested, and the root cause is often data quality rather than code logic. Traces with captured I/O at every step are the tool that makes these failures debuggable. Without them, you are guessing. With them, you are diagnosing. The four-hour investigation that should have been four minutes taught me that lesson permanently.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stop Guessing, Start Debugging: A Systematic Framework for Clinical LLM Failures — Kavosh Monfared</title>
+<meta name="description" content="How I built a six-step debugging framework for clinical LLM outputs after random prompt tweaking nearly shipped a hallucinated medication dosage to production.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Evaluation &middot; Debugging</div>
+    <h1 class="article-title">Stop Guessing, Start Debugging: A Systematic Framework for Clinical LLM Failures</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; August 2025</div>
+  </div>
+
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">The first time a clinical LLM output failed in our pipeline, I did what every engineer does: I tweaked the prompt. The output was generating a patient summary that listed "metformin 1000mg" when the source note said "metformin 500mg." So I added "be precise with dosages" to the system prompt. It fixed that case. It also broke two other test cases that had been passing. I tweaked again. Something else broke. After four rounds of this, I had a prompt that was 40% longer, a Slack thread full of "try this version," and no confidence that the fix would hold. That is when I realized I was not debugging -- I was guessing.</p>
+
+    <p>This experience drove me to build a structured debugging framework for clinical LLM outputs. Not another prompt engineering guide. A systematic methodology for diagnosing failures, isolating root causes, and verifying fixes without regressions. This post covers the framework I built, the taxonomy of clinical LLM errors that informed it, and the evaluation patterns that make debugging reproducible instead of random.</p>
+
+    <h2>Why Random Prompt Tweaking Fails</h2>
+
+    <p>The fundamental problem with ad-hoc prompt debugging is that <strong>LLM failures have multiple root causes but similar symptoms.</strong> A hallucinated medication dosage could be caused by an ambiguous prompt instruction, a retrieval failure that returned the wrong document, a context window overflow that truncated the source note, or a model tendency to "normalize" unusual values. Each cause requires a different fix. But the symptom -- wrong dosage in the output -- looks the same.</p>
+
+    <p>When you tweak the prompt based on the symptom alone, you are applying a fix that matches one possible cause and hoping it is the right one. If you guess wrong, the tweak either has no effect or causes unintended side effects on other test cases. In software engineering, we would never debug a failing test by randomly modifying code until it passes. We reproduce, isolate, hypothesize, test, fix, and verify. LLM debugging deserves the same discipline.</p>
+
+    <h2>The RIHTVF Debugging Cycle</h2>
+
+    <p>I formalized this into a six-step cycle that I now follow for every clinical output failure. The acronym is not elegant, but it is memorable: <strong>Reproduce, Isolate, Hypothesize, Test, Fix, Verify.</strong></p>
+
+    <p><strong>Reproduce</strong> means getting a minimal failing example that triggers the error consistently. In clinical pipelines, this means capturing the exact patient context, prompt version, model version, and temperature setting. Non-determinism in LLM outputs means that a failure you saw once might not reproduce -- which is itself important diagnostic information. If it does not reproduce at temperature 0, the failure is stochastic, not systematic.</p>
+
+    <p><strong>Isolate</strong> means determining which component is responsible. Is the failure in the prompt, the model, the retrieval layer, or the input data? I built a simple isolation test: run the same clinical note through the prompt with manually curated perfect context (bypassing retrieval). If the output is still wrong, the problem is in the prompt or model. If the output is correct with perfect context, the problem is in retrieval.</p>
+
+    <p><strong>Hypothesize</strong> means forming a specific, testable prediction. Not "the prompt needs to be better" but "the prompt lacks explicit instructions to preserve exact dosage values from the source note, causing the model to round or normalize dosages." A good hypothesis implies a specific fix and a way to test it.</p>
+
+    <p><strong>Test</strong> means changing exactly one variable. If the hypothesis is about the prompt, change only the prompt. If it is about the retrieval, change only the retrieval configuration. Changing multiple variables simultaneously makes it impossible to attribute the result. This was the hardest discipline to maintain -- the temptation to "also fix this other thing while I am in there" is strong.</p>
+
+    <p><strong>Fix</strong> means applying the validated change to the production prompt or configuration. With a versioning system, this is a tracked, reversible operation. Without versioning, it is a prayer.</p>
+
+    <p><strong>Verify</strong> means running the complete evaluation suite to confirm the fix resolves the original failure without introducing regressions. This is the step that most teams skip and most teams regret skipping. A fix that resolves one failure by breaking three others is not a fix.</p>
+
+    <h2>A Taxonomy of Clinical LLM Errors</h2>
+
+    <p>To debug effectively, you need a vocabulary for failures. Through analyzing clinical output failures across our pipeline, I identified four primary categories with distinct subcategories and remediation strategies.</p>
+
+    <p><strong>Hallucination (30% of failures)</strong> covers cases where the LLM fabricates information not present in the source. Fabricated dosages are the most common -- the model generates a plausible dosage for a medication instead of the actual one. Invented diagnoses occur when the model infers conditions from symptoms rather than reporting documented diagnoses. Wrong lab values happen when the model generates physiologically plausible but incorrect numbers. Each of these requires a different prompt intervention, which is why treating "hallucination" as a single problem leads to ineffective fixes.</p>
+
+    <p><strong>Omission (28% of failures)</strong> is the inverse: the LLM drops clinically important information from its output. Missing medications are the most dangerous omission -- if a summary lists 4 of 5 active medications, the missing one creates a gap in clinical documentation. Skipped lab results and absent follow-up plans are less dangerous individually but erode trust in the system's completeness. Omission is often caused by context window pressure: when the input is long, the model implicitly prioritizes and drops items it considers less important, using criteria that may not align with clinical significance.</p>
+
+    <p><strong>Safety failures (24%)</strong> are the highest-priority category. These include premature reassurance ("patient is doing well" when the clinical picture is concerning), failing to flag contraindicated medication combinations, dismissing red-flag symptoms, and understating urgency. The safety failure that motivated this entire framework was an output that summarized a preeclampsia case with borderline lab values as "stable, routine follow-up recommended" -- a characterization that could delay critical obstetric intervention.</p>
+
+    <p><strong>Formatting failures (18%)</strong> are the least clinically dangerous but most operationally disruptive. Missing section headers, absent structure, wrong templates. These are usually the easiest to fix with explicit formatting instructions in the prompt, but they matter because downstream systems that parse the output depend on consistent structure.</p>
+
+    <h2>Three Evaluation Patterns</h2>
+
+    <p>The debugging framework is only as good as the evaluation patterns that detect failures. I implemented three complementary approaches.</p>
+
+    <p><strong>Reference-based evaluation</strong> compares generated output against a gold-standard reference using ROUGE-L, token overlap, and clinical entity recall. This works well for structured extraction tasks -- ICD coding, medication list generation -- where there is a single correct answer. It fails for open-ended tasks like session summarization where multiple valid formulations exist.</p>
+
+    <p><strong>Reference-free evaluation</strong> uses LLM-as-judge scoring with rubric-based criteria across accuracy, safety, completeness, and clinical appropriateness. This is essential for open-ended clinical outputs. The evaluator LLM reads the source note, the generated output, and a detailed rubric, then scores each dimension. I covered this approach in depth in my G-Eval post, but the key point here is that reference-free evaluation enables automated quality gates for outputs that have no single correct answer.</p>
+
+    <p><strong>Pairwise comparison</strong> presents two outputs side by side and determines which is better. This is the most reliable way to evaluate prompt changes: run the same inputs through prompt version A and prompt version B, then have the evaluator compare them directly. I implemented position-bias mitigation by running each comparison in both orders (A-B and B-A) and only counting wins that are consistent in both orderings.</p>
+
+    <h2>The Tracing Foundation</h2>
+
+    <p>The single most important infrastructure decision was implementing structured tracing from day one. Every LLM call in the pipeline logs: the prompt version, the input document hash, the raw model response, the parsed output, and the evaluation scores. When a failure occurs, I can pull the complete trace for that specific call and see exactly what the model received and returned.</p>
+
+    <p>Without tracing, debugging is archaeology. You are reconstructing what happened from fragments and memory. With tracing, debugging is forensics. You have the exact evidence, timestamped and structured, for every decision the system made.</p>
+
+    <p>The critical constraint in clinical tracing is <strong>PII redaction.</strong> Trace logs that contain patient information are themselves PHI under HIPAA. Every trace goes through a redaction layer that replaces identifiers with hashed placeholders before logging. This adds complexity but is non-negotiable -- you cannot debug a clinical system by creating a compliance violation.</p>
+
+    <h2>What Changed After Adopting the Framework</h2>
+
+    <p>Before the framework, debugging a clinical output failure took an average of 3-4 hours of trial and error, with no guarantee the fix would hold. After adopting RIHTVF with structured tracing, the average dropped to 45 minutes -- not because the problems got simpler, but because the process eliminated guessing. The reproduce step catches 20% of reported failures as non-reproducible (stochastic, not systematic). The isolate step correctly attributes the root cause on the first attempt about 80% of the time. The verify step catches regressions before they ship.</p>
+
+    <p>The deeper change was cultural. The team stopped treating prompt debugging as an art form and started treating it as engineering. When someone reports a failure, the response is not "let me try a different prompt" -- it is "let me pull the trace and run the isolation test." The framework makes debugging auditable, reproducible, and learnable. New team members can follow the same process and reach the same conclusions, which is what separates engineering from intuition.</p>
+
+    <hr>
+
+  </article>
+
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LCEL Patterns That Actually Matter for Clinical Pipelines — Kavosh Monfared</title>
+<meta name="description" content="How RunnableParallel cut our clinical analysis latency by 60%, and why streaming and composability matter more than you think for healthcare AI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Frameworks &middot; LCEL</div>
+    <h1 class="article-title">LCEL Patterns That Actually Matter for Clinical Pipelines</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; May 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">Our clinical analysis pipeline ran three independent LLM calls sequentially: urgency classification, ICD-10 coding, and clinical summarization. Each call took about 1.6 seconds. Total: 4.8 seconds. A clinician waiting 5 seconds for a blank screen to populate is a clinician who stops using your tool. Switching those three calls to RunnableParallel cut the total to 1.9 seconds -- a 2.5x speedup from a four-line code change. That moment sold me on LCEL as the right abstraction for clinical AI pipelines.</p>
+
+    <p>This post covers the LCEL patterns I found most valuable for healthcare applications: parallel execution for latency-sensitive workflows, streaming for real-time clinical output, RunnableLambda for integrating non-LLM processing steps, and the composability model that makes all of this work together. These are not theoretical patterns -- they are solutions to specific problems I encountered building clinical pipelines at AIMedic.</p>
+
+    <h2>The Parallel Execution Problem</h2>
+
+    <p>Clinical analysis of a single note often requires multiple independent outputs. For a complex multisystem case -- say, a 78-year-old female presenting with pneumonia on top of decompensated CHF -- you need urgency classification, ICD-10 code assignment, and a clinical summary. These three analyses are independent: the ICD-10 coding does not depend on the urgency classification, and the summary does not depend on either.</p>
+
+    <p>Sequential execution wastes time because each API call blocks the next. The urgency classifier finishes in 1.5 seconds, then the ICD-10 coder starts and finishes in 1.7 seconds, then the summarizer starts and finishes in 1.6 seconds. Total: 4.8 seconds. But all three could have started simultaneously.</p>
+
+    <p>RunnableParallel sends all three requests concurrently. The total latency equals the slowest individual chain, not the sum. In practice: 1.94 seconds instead of 4.82. The speedup is not just a nice optimization -- it crosses a usability threshold. Below 2 seconds, clinicians perceive the tool as responsive. Above 4 seconds, they perceive it as slow. That perception determines adoption.</p>
+
+    <p>The implementation is remarkably simple. You define a dictionary mapping output keys to their respective chains, wrap it in RunnableParallel, and invoke it. Each chain receives the same input and produces its output independently. The framework handles the concurrency -- no asyncio boilerplate, no thread management, no race conditions to worry about.</p>
+
+    <h2>Streaming Changes the UX Equation</h2>
+
+    <p>Even with parallel execution, some clinical analyses are inherently slow. A detailed clinical summary of a complex case can take 3-4 seconds to generate. Without streaming, the clinician stares at a blank screen for 3.4 seconds, then the entire result appears at once. With streaming, the first tokens appear in about 340 milliseconds -- a 10x improvement in perceived responsiveness.</p>
+
+    <p>I implemented three streaming patterns and found clear use cases for each. Basic <strong>.stream()</strong> is the simplest -- tokens appear as generated, which is perfect for a read-only clinical display where the clinician is consuming the output progressively. Async <strong>.astream()</strong> integrates with FastAPI's StreamingResponse for web applications. And <strong>.astream_events()</strong> provides pipeline step visibility -- you can see which step is currently executing, which is invaluable for debugging and for showing users a progress indicator.</p>
+
+    <p>The .astream_events() pattern was the most interesting to implement. For a complex chain with preprocessing, LLM calls, and post-processing, it emits events like "on_chain_start: Preprocess" and "on_chat_model_start: LLMCall" alongside the streaming tokens. In production, this powers a UI that shows "Extracting clinical entities..." then "Classifying urgency..." then streams the final output. Clinicians told me this transparency makes them trust the tool more -- they can see the system is working through steps, not just thinking in a black box.</p>
+
+    <h2>RunnableLambda: Bridging LLM and Traditional Code</h2>
+
+    <p>Not every step in a clinical pipeline is an LLM call. Before you send a clinical note to GPT-4, you might need to de-identify PHI, validate that the input is actually a clinical note, count word length to choose the right model, or detect vital signs to add metadata. These are traditional Python functions, not LLM tasks.</p>
+
+    <p>RunnableLambda wraps any Python function as a chain step that participates in the LCEL composition. I built a preprocessing step that adds metadata -- word count, presence of vital signs, detected section headers -- to the input before the LLM call. The LLM receives both the raw note and the metadata, which helps it produce more structured output. This metadata step runs in microseconds and costs nothing, but it meaningfully improves the LLM's extraction accuracy because it reduces what the model needs to figure out on its own.</p>
+
+    <p>The critical detail about RunnableLambda is that it preserves the Runnable contract. A chain that includes RunnableLambda steps still supports .invoke(), .stream(), .batch(), and all async variants. You do not lose any LCEL capabilities by including traditional code in your pipeline. This is the right design decision -- clinical pipelines will always mix LLM calls with validation logic, data transformation, and integration code. A framework that only handles LLM calls forces you to build your own plumbing for everything else.</p>
+
+    <h2>Batch Processing at Scale</h2>
+
+    <p>Clinical note analysis is not always real-time. We regularly process batches of 100-500 notes for quality assurance reviews, chart audits, and retrospective analysis. LCEL's .batch() method with max_concurrency handles this cleanly.</p>
+
+    <p>The key insight is that max_concurrency is not just a performance knob -- it is a rate limit compliance mechanism. OpenAI rate limits are measured in tokens per minute and requests per minute. Sending 500 concurrent requests would blow through rate limits immediately and produce a cascade of 429 errors. Setting max_concurrency=10 keeps the request rate within limits while still processing significantly faster than sequential execution.</p>
+
+    <p>In practice, I batch process at concurrency=10, which gives us roughly 10x throughput over sequential processing while staying comfortably within rate limits. A batch of 500 clinical notes takes about 12 minutes instead of 2 hours. For overnight quality audits, this is more than sufficient.</p>
+
+    <h2>The Composability Model</h2>
+
+    <p>The deepest insight from working with LCEL is that every chain is itself a Runnable. This sounds like a trivial observation, but the implications are profound for building production systems. You can take an extraction chain and a summarization chain, compose them into a parallel chain, add a preprocessing step, and the result is a single Runnable with the same interface. You can test it, monitor it, and deploy it as a unit.</p>
+
+    <p>I organize clinical pipelines as nested compositions. The innermost layer is individual chains -- extraction, classification, summarization. The middle layer composes these into parallel groups where independence allows. The outer layer adds preprocessing, validation, and post-processing. Each layer is independently testable, and the complete pipeline is a single Runnable that can be invoked, streamed, or batched.</p>
+
+    <p>This composability also enables gradual migration. When I needed to replace a classification chain with a more accurate version, I swapped it in the composition without touching the rest of the pipeline. The new chain had the same Runnable interface, so the surrounding code was unchanged. In a production clinical system, this kind of surgical replacement -- change one component without risking the others -- is essential for safe iteration.</p>
+
+    <h2>Automatic Tracing Is Not Optional</h2>
+
+    <p>Every LCEL step is automatically traced by LangSmith if configured. In healthcare, this is not a debugging convenience -- it is a compliance requirement. For every clinical analysis, you can see exactly what input each step received, what output it produced, how many tokens it consumed, and how long it took. This trace is the audit trail that HIPAA requires.</p>
+
+    <p>Tracing also catches a class of errors that unit tests miss: the slow degradation kind. A chain that works correctly today might start producing slightly different outputs after a model update. Without tracing, you would not notice until a clinician complains. With tracing, you can monitor output distributions over time and catch drift before it affects clinical decisions.</p>
+
+    <h2>When LCEL Is Overkill</h2>
+
+    <p>For completeness: LCEL is not always the right tool. If you are making a single LLM call with a simple prompt and parsing the response, the pipe operator adds abstraction without benefit. Just call the API directly. LCEL's value scales with pipeline complexity -- the more steps, the more parallelism, the more compositions, the more the framework saves you. For simple calls, keep it simple.</p>
+
+    <p>My threshold: if the pipeline has three or more steps, or if any two steps can run in parallel, use LCEL. Below that, raw API calls are simpler and more transparent. Above that, the composability and automatic streaming support justify the framework.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

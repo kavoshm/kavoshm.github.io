@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blog — Kavosh Monfared</title>
+<meta name="description" content="Technical blog on healthcare AI, LLM evaluation, RAG pipelines, agentic systems, and LLMOps by Kavosh Monfared.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    padding: 80px 0 48px;
+    text-align: center;
+  }
+
+  .hero-name {
+    font-family: var(--font-display);
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+
+  .hero-subtitle {
+    font-family: var(--font-display);
+    font-size: clamp(0.85rem, 2vw, 1rem);
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-top: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .hero-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    margin-top: 24px;
+  }
+
+  .hero-back svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: all 0.3s;
+  }
+
+  .hero-back:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .hero-back:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Month group ── */
+  .month-group {
+    margin-bottom: 48px;
+  }
+
+  .month-label {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+    padding-left: 4px;
+  }
+
+  /* ── Post card ── */
+  .post-card {
+    position: relative;
+    display: block;
+    text-decoration: none;
+    border-radius: var(--radius);
+    padding: 24px 26px;
+    margin-bottom: 12px;
+    overflow: hidden;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+                border-color 0.4s,
+                box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    /* reveal animation */
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  .post-card.revealed {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+                transform 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+                border-color 0.4s,
+                box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Glow layer */
+  .post-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    background: radial-gradient(ellipse at 30% 0%, var(--accent, var(--blue)), transparent 70%);
+    opacity: 0.04;
+    transition: opacity 0.5s;
+    pointer-events: none;
+  }
+
+  .post-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(255,255,255,0.12);
+    box-shadow: 0 20px 60px -12px rgba(0,0,0,0.5);
+  }
+
+  .post-card:hover::before { opacity: 0.1; }
+
+  /* Accent bar */
+  .post-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 26px;
+    right: 70%;
+    height: 2px;
+    background: var(--accent, var(--blue));
+    opacity: 0.5;
+    border-radius: 0 0 2px 2px;
+    transition: right 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s;
+  }
+
+  .post-card:hover::after {
+    right: 26px;
+    opacity: 0.8;
+  }
+
+  /* Category accent colors */
+  .post-card[data-cat="prompt"]  { --accent: var(--blue); }
+  .post-card[data-cat="rag"]     { --accent: var(--teal); }
+  .post-card[data-cat="eval"]    { --accent: var(--pink); }
+  .post-card[data-cat="agents"]  { --accent: var(--gold); }
+  .post-card[data-cat="ops"]     { --accent: var(--purple); }
+  .post-card[data-cat="career"]  { --accent: var(--coral); }
+  .post-card[data-cat="standards"] { --accent: var(--teal); }
+
+  /* Post meta row */
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .post-date {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+
+  .post-tag {
+    display: inline-flex;
+    font-family: var(--font-display);
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent, var(--blue));
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 100px;
+    padding: 3px 10px;
+    white-space: nowrap;
+  }
+
+  .post-title {
+    font-family: var(--font-display);
+    font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    margin-bottom: 6px;
+    position: relative;
+    transition: color 0.3s;
+  }
+
+  .post-card:hover .post-title {
+    color: #fff;
+  }
+
+  .post-desc {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    position: relative;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Arrow indicator */
+  .post-arrow {
+    position: absolute;
+    right: 26px;
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    opacity: 0;
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    color: var(--accent, var(--blue));
+  }
+
+  .post-arrow svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+
+  .post-card:hover .post-arrow {
+    opacity: 0.6;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  /* ── Post count ── */
+  .post-count {
+    text-align: center;
+    padding: 20px 0 40px;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 40px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .hero { padding: 60px 0 36px; }
+    .page { padding: 0 16px 60px; }
+    .post-card { padding: 20px 18px; }
+    .post-arrow { display: none; }
+    .month-group { margin-bottom: 36px; }
+    .post-meta { flex-wrap: wrap; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Hero -->
+  <header class="hero">
+    <h1 class="hero-name">Blog</h1>
+    <p class="hero-subtitle">Notes on building AI systems for healthcare</p>
+    <a href="/" class="hero-back">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 111.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      Back to Portfolio
+    </a>
+  </header>
+
+  <div class="post-count">27 posts</div>
+
+  <!-- ━━ March 2026 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">March 2026</h2>
+
+    <a href="portfolio.html" class="post-card" data-cat="career">
+      <div class="post-meta">
+        <span class="post-date">Mar 2026</span>
+        <span class="post-tag">Career</span>
+        <span class="post-tag">Portfolio</span>
+      </div>
+      <div class="post-title">Building a Portfolio That Tells a Story — Not Just Lists Projects</div>
+      <div class="post-desc">How I designed a cohesive AI engineering portfolio with five interconnected projects, a blog post, certificates, and a GitHub profile that tells a single narrative.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="interview-prep.html" class="post-card" data-cat="career">
+      <div class="post-meta">
+        <span class="post-date">Mar 2026</span>
+        <span class="post-tag">Career</span>
+        <span class="post-tag">AI Engineering</span>
+      </div>
+      <div class="post-title">How I Prepared for AI Engineering Interviews After 15 Years in Healthcare Software</div>
+      <div class="post-desc">Building a structured interview preparation system for senior AI/ML engineering roles: resume defense, technical depth, behavioral evidence, and system design for healthcare AI.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ February 2026 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">February 2026</h2>
+
+    <a href="ai-automation-learning.html" class="post-card" data-cat="career">
+      <div class="post-meta">
+        <span class="post-date">Feb 2026</span>
+        <span class="post-tag">Learning</span>
+        <span class="post-tag">Healthcare AI</span>
+      </div>
+      <div class="post-title">18 Weeks from Healthcare Engineer to AI Engineer — What Actually Worked</div>
+      <div class="post-desc">A structured 18-week learning roadmap from 15 years of healthcare software engineering to building LLM pipelines, evaluation frameworks, and agentic systems for clinical AI.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="ollama-benchmark.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Feb 2026</span>
+        <span class="post-tag">Benchmarking</span>
+        <span class="post-tag">Local LLMs</span>
+      </div>
+      <div class="post-title">I Benchmarked Local LLMs Against GPT-4 for Clinical NLP — Here Is What Actually Happened</div>
+      <div class="post-desc">Benchmarking Llama 3, Mistral via Ollama against GPT-4 and GPT-3.5-turbo on clinical note classification. Accuracy, latency, cost, and the privacy trade-off nobody talks about honestly.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="provider-framework.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Feb 2026</span>
+        <span class="post-tag">Strategy</span>
+        <span class="post-tag">Provider Selection</span>
+      </div>
+      <div class="post-title">How I Stopped Arguing About LLM Providers and Built a Decision Framework</div>
+      <div class="post-desc">Building a structured methodology for evaluating LLM providers across quality, latency, cost, compliance, and operational complexity for clinical AI workloads.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ January 2026 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">January 2026</h2>
+
+    <a href="cost-tracking.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Jan 2026</span>
+        <span class="post-tag">LLMOps</span>
+        <span class="post-tag">Cost Management</span>
+      </div>
+      <div class="post-title">Why I Built Cost Tracking Before It Was Urgent</div>
+      <div class="post-desc">How building token counting, cost estimation, and latency profiling middleware for clinical AI systems changed the way we make model selection decisions.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="langsmith-tracing.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Jan 2026</span>
+        <span class="post-tag">Observability</span>
+        <span class="post-tag">LangSmith</span>
+      </div>
+      <div class="post-title">LangSmith Tracing in Practice: What I Learned About Observability for LLM Pipelines</div>
+      <div class="post-desc">Building end-to-end observability for clinical LLM pipelines -- tracing as DAGs not flat logs, the six-step debugging workflow, and why local tracing fallback matters.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="llmops-course.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Jan 2026</span>
+        <span class="post-tag">LLMOps</span>
+        <span class="post-tag">Healthcare</span>
+      </div>
+      <div class="post-title">LLMOps for Healthcare: What Traditional MLOps Does Not Prepare You For</div>
+      <div class="post-desc">Lessons from codifying LLMOps patterns for clinical AI -- pipeline versioning with deterministic hashes, layered testing strategies, and why canary deployments are the safest pattern.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ December 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">December 2025</h2>
+
+    <a href="clinical-ai-cicd.html" class="post-card" data-cat="ops">
+      <div class="post-meta">
+        <span class="post-date">Dec 2025</span>
+        <span class="post-tag">CI/CD</span>
+        <span class="post-tag">Clinical AI</span>
+      </div>
+      <div class="post-title">CI/CD for Clinical AI: Why a 10% Threshold and Per-Rubric Gating Changed How We Ship</div>
+      <div class="post-desc">Building a GitHub Actions evaluation pipeline that gates pull requests on clinical quality metrics -- lessons on threshold calibration, baseline management, and why aggregate scores hide dangerous regressions.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="clinical-intake-pipeline.html" class="post-card" data-cat="agents">
+      <div class="post-meta">
+        <span class="post-date">Dec 2025</span>
+        <span class="post-tag">Agentic AI</span>
+        <span class="post-tag">FHIR</span>
+      </div>
+      <div class="post-title">Building an Agentic Clinical Intake Pipeline: Multi-Agent Architecture, FHIR, and the Hard Problem of Ambiguity</div>
+      <div class="post-desc">Lessons from building a LangGraph multi-agent pipeline that transforms unstructured clinical notes into FHIR R4 Bundles -- state design, ambiguity detection, and why human-in-the-loop is essential.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ November 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">November 2025</h2>
+
+    <a href="prompt-versioning.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Nov 2025</span>
+        <span class="post-tag">LLMOps</span>
+        <span class="post-tag">Prompt Management</span>
+      </div>
+      <div class="post-title">Treating Prompts as Code: What I Learned Building a Git-Based Prompt Versioning System</div>
+      <div class="post-desc">How treating prompts as version-controlled artifacts with YAML metadata, diff analysis, and score-gated deployment turned prompt engineering into a disciplined engineering practice.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="clinical-eval-framework.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Nov 2025</span>
+        <span class="post-tag">Evaluation</span>
+        <span class="post-tag">Framework</span>
+      </div>
+      <div class="post-title">Building a Clinical Evaluation Framework: Why Safety Must Be a First-Class Metric</div>
+      <div class="post-desc">Lessons from building a rubric-based LLM-as-judge evaluation harness for clinical AI outputs, where patient safety scoring and weighted rubrics turned prompt engineering from guesswork into engineering.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ October 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">October 2025</h2>
+
+    <a href="mental-health-rag.html" class="post-card" data-cat="rag">
+      <div class="post-meta">
+        <span class="post-date">Oct 2025</span>
+        <span class="post-tag">RAG</span>
+        <span class="post-tag">Mental Health</span>
+      </div>
+      <div class="post-title">Building a Mental Health RAG Pipeline: Anti-Hallucination Is Not Optional</div>
+      <div class="post-desc">Lessons from building a RAG system for therapy session transcripts: why dialogue-aware chunking, conservative risk assessment, and anti-hallucination prompts are the critical design decisions.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="clinical-note-classifier.html" class="post-card" data-cat="prompt">
+      <div class="post-meta">
+        <span class="post-date">Oct 2025</span>
+        <span class="post-tag">Clinical NLP</span>
+        <span class="post-tag">Classification</span>
+      </div>
+      <div class="post-title">Building a Clinical Note Classifier: When Three Few-Shot Examples Beat a Bigger Model</div>
+      <div class="post-desc">Lessons from building an LLM-powered clinical triage classifier: why gpt-4o-mini matched gpt-4o, how few-shot examples were the highest-ROI investment, and why prompts deserve version control.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ September 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">September 2025</h2>
+
+    <a href="ragas.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Sep 2025</span>
+        <span class="post-tag">Evaluation</span>
+        <span class="post-tag">RAGAS</span>
+      </div>
+      <div class="post-title">RAGAS Taught Me That My RAG Pipeline Was Failing Silently</div>
+      <div class="post-desc">Implementing RAGAS for clinical RAG evaluation revealed that faithfulness was our weakest metric and context precision was the highest-ROI optimization target.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="g-eval.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Sep 2025</span>
+        <span class="post-tag">Evaluation</span>
+        <span class="post-tag">G-Eval</span>
+      </div>
+      <div class="post-title">Probability Weighting Changed Everything: Implementing G-Eval for Clinical Output Scoring</div>
+      <div class="post-desc">How implementing the G-Eval paper with chain-of-thought reasoning and token probability weighting transformed clinical LLM evaluation from noisy ratings to calibrated quality signals.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ August 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">August 2025</h2>
+
+    <a href="eval-debugging.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Aug 2025</span>
+        <span class="post-tag">Evaluation</span>
+        <span class="post-tag">Debugging</span>
+      </div>
+      <div class="post-title">Stop Guessing, Start Debugging: A Systematic Framework for Clinical LLM Failures</div>
+      <div class="post-desc">How I built a six-step debugging framework for clinical LLM outputs after random prompt tweaking nearly shipped a hallucinated medication dosage to production.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="advanced-rag.html" class="post-card" data-cat="rag">
+      <div class="post-meta">
+        <span class="post-date">Aug 2025</span>
+        <span class="post-tag">RAG</span>
+        <span class="post-tag">Advanced Techniques</span>
+      </div>
+      <div class="post-title">Decoupling Retrieval from Generation: Advanced RAG for Therapy Notes</div>
+      <div class="post-desc">Why the chunk size that works for embedding is not the context size the LLM needs. Building sentence-window and auto-merging retrieval for clinical therapy transcripts.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ July 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">July 2025</h2>
+
+    <a href="rag-fundamentals.html" class="post-card" data-cat="rag">
+      <div class="post-meta">
+        <span class="post-date">Jul 2025</span>
+        <span class="post-tag">RAG</span>
+        <span class="post-tag">Clinical AI</span>
+      </div>
+      <div class="post-title">What Clinical Documents Taught Me About RAG Chunking</div>
+      <div class="post-desc">Building a RAG pipeline for clinical AI revealed that chunking strategy matters more than embedding model choice. Lessons from splitting discharge summaries, therapy notes, and progress notes.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="fhir-r4.html" class="post-card" data-cat="standards">
+      <div class="post-meta">
+        <span class="post-date">Jul 2025</span>
+        <span class="post-tag">Healthcare Standards</span>
+        <span class="post-tag">FHIR</span>
+      </div>
+      <div class="post-title">Bridging LLM Output and EHR Systems: What I Learned Building FHIR R4 Mappers</div>
+      <div class="post-desc">The hard lessons of mapping LLM-extracted clinical data to valid FHIR R4 resources: code system validation, transaction bundles, and why LLMs generate plausible but invalid medical codes.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ June 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">June 2025</h2>
+
+    <a href="agentic-fundamentals.html" class="post-card" data-cat="agents">
+      <div class="post-meta">
+        <span class="post-date">Jun 2025</span>
+        <span class="post-tag">Agentic AI</span>
+        <span class="post-tag">Healthcare</span>
+      </div>
+      <div class="post-title">Building Clinical AI Agents: Function Calling, Tools, and the Guardrails That Matter</div>
+      <div class="post-desc">What I learned building ReAct agents with clinical tools: why function calling eliminates parsing fragility, how tool descriptions are prompts, and the guardrails that keep healthcare agents safe.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="langgraph.html" class="post-card" data-cat="agents">
+      <div class="post-meta">
+        <span class="post-date">Jun 2025</span>
+        <span class="post-tag">Frameworks</span>
+        <span class="post-tag">LangGraph</span>
+      </div>
+      <div class="post-title">LangGraph Changed How I Think About Clinical Workflows</div>
+      <div class="post-desc">Building stateful clinical pipelines with LangGraph: conditional routing by urgency, human-in-the-loop review gates, retry loops, and why state design is architecture.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ May 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">May 2025</h2>
+
+    <a href="lcel.html" class="post-card" data-cat="agents">
+      <div class="post-meta">
+        <span class="post-date">May 2025</span>
+        <span class="post-tag">Frameworks</span>
+        <span class="post-tag">LCEL</span>
+      </div>
+      <div class="post-title">LCEL Patterns That Actually Matter for Clinical Pipelines</div>
+      <div class="post-desc">How RunnableParallel cut our clinical analysis latency by 60%, and why streaming and composability matter more than you think for healthcare AI.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="langchain.html" class="post-card" data-cat="agents">
+      <div class="post-meta">
+        <span class="post-date">May 2025</span>
+        <span class="post-tag">Frameworks</span>
+        <span class="post-tag">LangChain</span>
+      </div>
+      <div class="post-title">LangChain in Healthcare: Where the Framework Helps and Where It Hurts</div>
+      <div class="post-desc">Honest lessons from building clinical AI with LangChain: chains, memory, and agents for healthcare -- what worked, what didn't, and the trade-offs nobody warns you about.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ April 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">April 2025</h2>
+
+    <a href="building-systems.html" class="post-card" data-cat="prompt">
+      <div class="post-meta">
+        <span class="post-date">Apr 2025</span>
+        <span class="post-tag">System Design</span>
+        <span class="post-tag">Healthcare AI</span>
+      </div>
+      <div class="post-title">Decomposing Clinical AI into Multi-Step Pipelines</div>
+      <div class="post-desc">Why monolithic LLM prompts fail for clinical tasks, and how chained pipelines with routing, moderation, and model selection produce reliable healthcare AI systems.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+
+    <a href="prompt-engineering.html" class="post-card" data-cat="prompt">
+      <div class="post-meta">
+        <span class="post-date">Apr 2025</span>
+        <span class="post-tag">Prompt Engineering</span>
+        <span class="post-tag">Healthcare AI</span>
+      </div>
+      <div class="post-title">What Prompt Engineering Actually Means in Clinical AI</div>
+      <div class="post-desc">Lessons from building clinical prompt patterns: why few-shot examples, chain-of-thought reasoning, and structured output formatting matter more in healthcare than anywhere else.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <!-- ━━ March 2025 ━━ -->
+  <section class="month-group">
+    <h2 class="month-label">March 2025</h2>
+
+    <a href="llm-as-judge-healthcare.html" class="post-card" data-cat="eval">
+      <div class="post-meta">
+        <span class="post-date">Mar 2025</span>
+        <span class="post-tag">Evaluation</span>
+        <span class="post-tag">Healthcare AI</span>
+      </div>
+      <div class="post-title">Why LLM-as-Judge Works Differently in Healthcare</div>
+      <div class="post-desc">Lessons from building clinical evaluation pipelines: why LLM-as-Judge evaluation requires fundamentally different rubrics, calibration, and failure handling in healthcare.</div>
+      <span class="post-arrow"><svg viewBox="0 0 16 16"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg></span>
+    </a>
+  </section>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="/">Back to portfolio</a>
+  </footer>
+
+</div>
+
+<script>
+  // Scroll-triggered reveal
+  const cards = document.querySelectorAll('.post-card');
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        const idx = Array.from(cards).indexOf(entry.target);
+        const delay = Math.min(idx * 60, 300);
+        setTimeout(() => entry.target.classList.add('revealed'), delay);
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+
+  cards.forEach(card => observer.observe(card));
+</script>
+
+</body>
+</html>

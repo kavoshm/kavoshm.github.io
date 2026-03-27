@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>18 Weeks from Healthcare Engineer to AI Engineer — What Actually Worked — Kavosh Monfared</title>
+<meta name="description" content="A structured 18-week learning roadmap from 15 years of healthcare software engineering to building LLM pipelines, evaluation frameworks, and agentic systems for clinical AI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Learning &middot; Healthcare AI</div>
+    <h1 class="article-title">18 Weeks from Healthcare Engineer to AI Engineer: What Actually Worked and What I Would Skip</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; February 2026</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">After 15 years building hospital information systems, FHIR interoperability layers, and clinical data platforms, I decided it was time to go deep on AI. Not a weekend course. Not a certificate alone. An 18-week structured learning roadmap that would take me from "I understand what an LLM is" to "I can build, evaluate, and deploy clinical AI systems." This post is the honest retrospective: what the roadmap looked like, what I actually learned versus what I expected to learn, and what I would change if I started over today.</p>
+
+    <h2>Why Structure Mattered</h2>
+
+    <p>The AI learning landscape is overwhelming. There are hundreds of tutorials, dozens of courses, and a new framework every week. Without a plan, I would have spent 18 weeks bouncing between topics and emerging with shallow knowledge of everything and deep knowledge of nothing.</p>
+
+    <p>I designed the roadmap in six phases: LLM foundations (weeks 1-3), RAG pipelines (weeks 4-6), evaluation (weeks 7-9), agentic systems (weeks 10-12), LLMOps (weeks 13-15), and portfolio and interview preparation (weeks 16-18). Each phase built on the previous one. Each phase had a portfolio project that applied the skills from that phase to a real healthcare problem. The portfolio projects were the forcing function -- without them, I would have stayed in tutorial mode indefinitely.</p>
+
+    <p>The structure was not rigid. I adjusted weekly based on what was taking longer than expected and what turned out to be less important than I thought. But having a plan meant that adjustments were intentional, not reactive.</p>
+
+    <h2>The Five Lessons No Course Teaches</h2>
+
+    <p><strong>Evaluation is not a phase -- it is the foundation.</strong> I originally scheduled evaluation for weeks 7 through 9, as Phase 3 of 6. This was a mistake. By week 2, I had built a clinical note classifier and was changing prompts to improve it. But I had no way to measure whether my changes actually improved anything. I was testing by eyeballing a handful of outputs, which is exactly the failure mode I later wrote about in my evaluation framework post. If I started over, I would build a minimal evaluation harness -- even just 10 test cases and one scoring rubric -- in week 1. Every subsequent module benefits from being able to measure its own impact.</p>
+
+    <p><strong>Structured output validation matters more than prompt engineering.</strong> The most dangerous LLM failures in my clinical projects were not wrong answers. They were outputs that looked correct but violated structural constraints. An ICD-10 code that was syntactically valid but clinically wrong. A medication entry that was missing the dosage field. A FHIR resource that passed a quick visual check but failed schema validation because a required element was absent. I learned that Pydantic validation at every pipeline boundary catches more errors than any amount of prompt refinement. The safety-first fallback pattern -- default to highest urgency when the output cannot be parsed -- came from a real incident where the model returned a plausible but malformed JSON response and the system silently accepted it.</p>
+
+    <p><strong>RAG anti-hallucination is a prompting problem, not a retrieval problem.</strong> When my mental health RAG system started generating clinical details that were not in the source transcripts, my first instinct was to improve the retrieval step -- better embeddings, re-ranking, metadata filtering. The retrieval was fine. The model was hallucinating beyond the retrieved context. The fix was explicit prompt instructions: "Only report information present in the provided transcript. For any field not documented, state 'Not documented in this session.'" Good retrieval gets the right context to the model. Good prompting prevents the model from inventing beyond it.</p>
+
+    <div class="callout">Human-in-the-loop is an architecture decision, not a feature you add later. When I built the clinical intake pipeline with LangGraph, the human review step was baked into the state graph from day one. LangGraph's interrupt_before mechanism works because the entire pipeline is designed around state checkpoints. If I had tried to add human approval to a pipeline that was built as a simple chain, it would have required a rewrite. The lesson: if any step in a clinical workflow might need human approval, design for it in the first commit.</div>
+
+    <h2>The Framework Progression</h2>
+
+    <p>One thing the roadmap got right was the deliberate progression through LangChain, LCEL, and LangGraph. Each step existed for a reason, and understanding why I moved from one to the next was as valuable as learning the frameworks themselves.</p>
+
+    <p>LangChain was the starting point -- chains, memory, basic agents. It provided a high-level abstraction for LLM pipelines and was excellent for prototyping. But when a chain silently dropped context from a patient note, tracing the failure through LangChain's abstraction layers was painful. The debugging experience pushed me toward wanting more explicit control over data flow.</p>
+
+    <p>LCEL (LangChain Expression Language) replaced imperative chain construction with declarative composition using the pipe operator. This was the right move: explicit data flow, native streaming, and readable pipeline definitions. My RAG system's retrieval chains became testable in a way they were not before. The limitation appeared when I needed conditional branching -- "if the ambiguity score exceeds 0.3, route to human review" required workarounds that felt like they were fighting the framework.</p>
+
+    <p>LangGraph solved the branching problem with state graphs, typed state objects, conditional edges, and first-class human-in-the-loop support. The clinical intake pipeline lives here, and it is the right tool for the job. Each agent (extraction, validation, ambiguity detection, FHIR bundle writing) is a graph node with explicit state transitions. The rule I arrived at: start with the simplest tool that handles your control flow, and move up only when you need conditional routing or stateful orchestration.</p>
+
+    <h2>What I Would Change</h2>
+
+    <p><strong>Start with evaluation in week 1.</strong> I have said this already, but it bears repeating because it is the single highest-impact change to the roadmap. A basic evaluation harness -- 10 test cases, one rubric, a scoring script -- takes one day to build. The return on that day compounds across every subsequent week.</p>
+
+    <p><strong>Compress LangChain basics to hours, not days.</strong> If you already know Python well, the LangChain mental model (chains, retrievers, agents) can be learned in a few hours. The framework changes fast enough that deep API memorization is wasted effort. Learn the concepts, then reference the documentation as needed.</p>
+
+    <p><strong>Add healthcare compliance earlier.</strong> I underestimated how often HIPAA, the FDA's Software as a Medical Device guidance, and 21 CFR Part 11 come up in conversations about clinical AI. Not just in interviews -- in actual technical planning meetings. Even a surface-level understanding of the regulatory landscape would have saved me from several "let me research that and get back to you" moments.</p>
+
+    <p><strong>Add multi-modal inputs.</strong> Clinical data is not just text. Lab results arrive as PDFs. Referral letters are scanned. Imaging reports have structured and unstructured sections. A module on document OCR and multi-modal LLM inputs would have bridged a gap that I now notice in my skill set.</p>
+
+    <h2>The Cost Tracking Revelation</h2>
+
+    <p>The cost tracking module (week 13) started as a checkbox exercise -- something I felt I should include in an LLMOps curriculum. It became one of the most practically useful tools I built. Running 1,000 clinical notes through GPT-4o costs roughly 10 times more than GPT-4o-mini, but the accuracy difference on structured classification tasks was under 3%. For my CI/CD evaluation pipeline, that data justified using the cheaper model for gate checks and reserving the expensive model for final evaluation runs. Without cost tracking data, we would have defaulted to the expensive model for everything and never questioned whether the expense was justified.</p>
+
+    <h2>What the 15 Years Gave Me</h2>
+
+    <p>The transition was not from zero. Fifteen years of software engineering provided foundations that no AI course covers: how to design systems that are debuggable in production, how to collaborate with domain experts who think in clinical concepts rather than technical ones, how to build software that handles failure gracefully instead of optimistically assuming everything will work.</p>
+
+    <p>The healthcare domain expertise was equally valuable. I already understood FHIR R4, HL7 v2, ICD-10 coding, clinical workflows, and the regulatory environment. When building the clinical intake pipeline, I did not need to learn what a FHIR MedicationStatement resource is -- I needed to learn how to make an LLM produce one reliably. The AI skills layered on top of the domain expertise, not the other way around.</p>
+
+    <p>The question I most dreaded in interviews was "why should we hire someone with 15 years of experience but only one year in AI?" The answer I arrived at: the 15 years is the advantage, not the gap. I know how to build reliable systems, handle production incidents, collaborate with clinicians, and ship software that works. The AI-specific skills are the newest layer of a deep engineering foundation.</p>
+
+    <h2>Advice for Engineers Making the Same Transition</h2>
+
+    <ol>
+      <li><strong>Build something in week 1.</strong> Do not spend weeks on theory. Write a clinical classifier or a simple RAG pipeline. The hands-on failure modes teach more than any course lecture. You will make mistakes, and those mistakes will motivate the theory you need to learn.</li>
+      <li><strong>Learn evaluation before you build anything complex.</strong> You cannot improve what you cannot measure. A basic LLM-as-judge with one rubric takes a day to build and pays dividends for every subsequent project.</li>
+      <li><strong>Your domain expertise is your differentiator.</strong> Most AI engineers lack healthcare experience. If you already understand clinical workflows, data standards, and regulatory requirements, lean into that advantage rather than trying to compete on pure ML depth with people who have PhD-level training.</li>
+      <li><strong>End with LLMOps, not with models.</strong> CI/CD, tracing, cost tracking, and deployment patterns only make sense once you have multiple projects generating outputs that need monitoring. Learn them last, but do learn them.</li>
+      <li><strong>Build portfolio projects, not tutorials.</strong> The difference between "I completed a course" and "I built a system that solves a real problem" is the difference between getting an interview and getting an offer.</li>
+    </ol>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

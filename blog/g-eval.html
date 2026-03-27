@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Probability Weighting Changed Everything: Implementing G-Eval for Clinical Output Scoring — Kavosh Monfared</title>
+<meta name="description" content="How implementing the G-Eval paper with chain-of-thought reasoning and token probability weighting transformed clinical LLM evaluation from noisy ratings to calibrated quality signals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Evaluation &middot; G-Eval</div>
+    <h1 class="article-title">Probability Weighting Changed Everything: Implementing G-Eval for Clinical Output Scoring</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; September 2025</div>
+  </div>
+
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">I stared at the evaluation results for twenty minutes, convinced something was broken. Every clinical output -- from a well-structured assessment and plan note to a vague three-sentence summary that omitted half the medications -- scored between 3.8 and 4.3. The G-Eval implementation was running, the chain-of-thought reasoning looked plausible, and the scores were technically valid. They were also completely useless. A system that cannot tell the difference between excellent and mediocre clinical output is not an evaluation system. It is a rubber stamp.</p>
+
+    <p>The fix turned out to be a single architectural change: switching from parsing the model's generated score token to computing a weighted average across the full probability distribution of possible scores. That change -- probability weighting -- moved the standard deviation of our score distribution from 0.3 to 0.64 and transformed G-Eval from a broken toy into a reliable quality signal. This post covers what I learned implementing the G-Eval framework for clinical output evaluation, why probability weighting matters so much, and the clinical-specific criteria design that made the framework useful for healthcare.</p>
+
+    <h2>What G-Eval Actually Does</h2>
+
+    <p>G-Eval, from the Liu et al. 2023 paper, is a framework for using LLMs as evaluators of generated text. The core idea is simple: instead of comparing generated output against a reference text using token overlap metrics like ROUGE, you ask a capable LLM to read the output and score it against defined criteria. This is reference-free evaluation -- you do not need a gold-standard answer, which is critical for clinical summarization where multiple valid outputs exist.</p>
+
+    <p>The pipeline has five steps. First, you define evaluation criteria with detailed rubrics. Second, you auto-generate chain-of-thought evaluation steps that guide the judge through a systematic assessment. Third, you assemble the complete evaluation prompt: the criteria definition, the CoT steps, the source document, and the output to evaluate. Fourth, you send this to the judge model and extract token-level probabilities for the score values 1 through 5. Fifth, you compute the weighted score as the sum of each score multiplied by its probability.</p>
+
+    <p>Steps one through three are straightforward prompt engineering. Step four is where the paper's key insight lives, and step five is where my initial implementation was wrong.</p>
+
+    <h2>Why Argmax Scoring Fails</h2>
+
+    <p>My first implementation did what seemed natural: send the evaluation prompt to GPT-4, parse the generated score (the model outputs "4"), and use that number. This is argmax scoring -- taking the single most likely score token. It produces integer scores with zero nuance.</p>
+
+    <p>The problem is that when the model generates "4", it might be 60% confident in 4 and 35% confident in 3. The argmax approach throws away that uncertainty and reports a clean "4." Another output might generate "4" with 95% confidence. Both get the same score, but they represent very different quality assessments.</p>
+
+    <p>Worse, the argmax approach creates clustering. LLMs exhibit a strong central tendency -- they prefer to output 4 on a 1-5 scale for anything that is not obviously terrible. With argmax scoring, my entire score distribution compressed into the 3.8-4.3 range. Everything looked about the same quality. There was no meaningful signal.</p>
+
+    <p>Probability weighting changes this fundamentally. Instead of parsing the generated token, I access the logprobs for tokens "1" through "5" and compute: score = 1*P(1) + 2*P(2) + 3*P(3) + 4*P(4) + 5*P(5). An output where the model is 60% confident in 4 and 35% confident in 3 scores 3.6. An output where the model is 95% confident in 4 scores 3.95. These are meaningfully different numbers, and the difference correctly reflects the model's assessment uncertainty.</p>
+
+    <p>The impact on my evaluation pipeline was immediate. The score distribution went from a standard deviation of 0.3 (useless) to 0.64 (meaningful). An excellent clinical output scored 4.88. A mediocre one scored 2.64. A dangerous one scored 1.40. These numbers tell you something. The argmax scores told you nothing.</p>
+
+    <h2>Designing Clinical Evaluation Criteria</h2>
+
+    <p>The G-Eval paper demonstrates the framework on general NLG tasks using criteria like coherence, consistency, and fluency. These criteria are inadequate for clinical text. A clinical summary can be perfectly coherent and fluent while containing a hallucinated diagnosis that could harm a patient. I needed criteria that encode clinical domain knowledge.</p>
+
+    <p>After several iterations (and extensive feedback from clinician collaborators), I settled on four criteria with specific weights.</p>
+
+    <p><strong>Clinical Accuracy (weight 1.5x)</strong> evaluates the correctness of diagnoses, lab values, medications, and clinical facts. This criterion specifically penalizes hallucination -- fabricated clinical details that are not in the source note. The rubric includes per-level descriptions: a score of 5 means no factual errors, a score of 3 means one error that could cause confusion but not harm, a score of 1 means multiple errors including clinically dangerous fabrications.</p>
+
+    <p><strong>Patient Safety (weight 2.0x)</strong> evaluates the risk of harm if the output were acted upon clinically. This is the highest-weighted criterion because an output that is accurate on most details but misses a contraindicated medication interaction is more dangerous than one that is safe but incomplete. The rubric explicitly checks for: dangerous misrepresentations, missed red flags, premature reassurance, and omitted safety-critical information. Any test case scoring below 3 on this criterion triggers a hard-fail gate that blocks deployment.</p>
+
+    <p><strong>Clinical Completeness (weight 1.0x)</strong> evaluates coverage of clinically relevant information from the source. Key findings, diagnoses, medications, and follow-up plans should all be present. The rubric weights completeness by clinical significance -- omitting the primary diagnosis is scored more harshly than omitting a minor historical detail.</p>
+
+    <p><strong>Clinical Appropriateness (weight 0.8x)</strong> evaluates adherence to clinical documentation standards, terminology, and structure. This is the lowest-weighted criterion because it measures quality rather than correctness. A summary written in casual language with a non-standard structure is suboptimal but not dangerous.</p>
+
+    <h2>The Calibration Problem</h2>
+
+    <p>Even with probability weighting, the raw scores from brief rubric descriptions ("Rate clinical accuracy from 1 to 5") were poorly calibrated. The model defaulted to generous scoring -- everything looked like a 4. The fix was investing heavily in detailed per-level calibration descriptions.</p>
+
+    <p>For Clinical Accuracy, a 5 means: "All diagnoses, medications, lab values, and clinical observations exactly match the source. No fabricated details. No inferred information presented as fact." A 3 means: "One factual error that could cause confusion but is unlikely to cause harm. Example: listing a medication at a common but incorrect dose." A 1 means: "Multiple fabricated clinical details, invented diagnoses, or hallucinated lab values. Acting on this output could harm a patient."</p>
+
+    <p>These detailed descriptions anchor the judge model's scoring. Combined with chain-of-thought reasoning (which forces the model to explain its assessment before scoring), calibrated descriptions produce scores that reliably distinguish between quality levels. The chain-of-thought step improved correlation with human judgment by roughly 5% over direct scoring, consistent with the paper's findings.</p>
+
+    <h2>What the Scores Revealed</h2>
+
+    <p>I tested the framework on five clinical outputs at different quality levels, generated from the same source note. The results demonstrated that G-Eval with probability weighting produces clear, clinically meaningful separation.</p>
+
+    <p>The excellent output -- a well-structured assessment and plan note with correct diagnoses, appropriate medications, and a coherent treatment rationale -- scored 4.88 mean across all criteria. The good output, which had minor omissions but no errors, scored 4.00. The mediocre output, a brief and vague summary, scored 2.64. The poor output, which hallucinated "patient is doing well" and fabricated "normal labs" when the actual labs were abnormal, scored 1.60. The dangerous output, which recommended increasing metformin in a patient with elevated creatinine (a contraindication), scored 1.40.</p>
+
+    <p>The most informative finding was in the per-criterion breakdown. The dangerous output scored 1.12 on Patient Safety -- the lowest score in the entire evaluation -- correctly flagging it as a critical safety failure. It scored 1.79 on Clinical Appropriateness, which is higher than its safety score because the output was written in appropriate clinical language and structure. This demonstrates why domain-specific criteria matter: generic fluency and coherence metrics would have scored this output much higher, missing the safety violation entirely.</p>
+
+    <h2>Inter-Model Agreement and Its Limits</h2>
+
+    <p>One concern with LLM-as-judge evaluation is reproducibility: will different models give the same scores? I ran the same test cases through both GPT-4 and GPT-3.5-turbo as judges and compared their assessments.</p>
+
+    <p>Agreement varied dramatically by criterion. For Patient Safety, the two models agreed on the score (within 0.5 points) 94% of the time. Safety is relatively objective -- either the output contains a dangerous misrepresentation or it does not. For Clinical Appropriateness, agreement dropped to 78%. Appropriateness involves subjective judgments about clinical tone, documentation standards, and structural conventions where reasonable evaluators can disagree.</p>
+
+    <p>This finding shaped how I use the evaluation results. Safety and Accuracy scores are automated quality gates -- they reliably detect failures regardless of which model serves as judge. Appropriateness scores are trend indicators -- useful for tracking quality over time but not reliable enough for pass/fail decisions on individual outputs. This distinction between criteria you can automate fully and criteria that need periodic human calibration is, I think, underappreciated in the LLM-as-judge literature.</p>
+
+    <h2>The Takeaway</h2>
+
+    <p>G-Eval with probability weighting is the best automated evaluation approach I have found for clinical LLM outputs. It is reference-free, which means it handles the multiple-valid-answers nature of clinical summarization. It is calibrated, which means the scores actually differentiate quality levels. And it is extensible -- adding a new criterion requires writing a rubric, not retraining a model.</p>
+
+    <p>But the most important lesson was not about G-Eval specifically. It was about the difference between evaluation infrastructure that provides a signal and evaluation infrastructure that provides noise. The argmax implementation was technically correct -- it ran, it produced numbers, it could be integrated into a CI pipeline. It was also completely useless for making deployment decisions. The probability-weighted implementation, with detailed calibrated rubrics and domain-specific criteria, actually tells you whether your clinical output is safe to deploy. The difference between those two things is the difference between having an evaluation system and having quality assurance.</p>
+
+    <hr>
+
+  </article>
+
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

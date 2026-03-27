@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LangChain in Healthcare: Where the Framework Helps and Where It Hurts — Kavosh Monfared</title>
+<meta name="description" content="Honest lessons from building clinical AI with LangChain: chains, memory, and agents for healthcare -- what worked, what didn't, and the trade-offs nobody warns you about.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">Frameworks &middot; LangChain</div>
+    <h1 class="article-title">LangChain in Healthcare: Where the Framework Helps and Where It Gets in the Way</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; May 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">I resisted LangChain for months. The abstractions felt unnecessary -- I could call the OpenAI API directly, parse JSON myself, manage conversation state in a dictionary. Why add a dependency? Then I spent three weeks building a clinical intake agent with custom memory management, tool orchestration, and conversation state tracking. I rebuilt it with LangChain in four days. The framework's value is not in any single feature -- it is in the plumbing you do not have to build yourself.</p>
+
+    <p>This post is an honest accounting of building three clinical AI components with LangChain: an LCEL chain for clinical summarization, a conversation memory system for patient intake, and a ReAct agent with medical knowledge tools. I will share what worked well, what frustrated me, and the specific trade-offs that matter when you are building for healthcare.</p>
+
+    <h2>LCEL Chains: The Good Part</h2>
+
+    <p>LangChain Expression Language is the part of LangChain I unambiguously recommend. The pipe operator syntax -- <strong>prompt | model | parser</strong> -- is clean, composable, and reads like a data flow diagram. I built a clinical summarization chain that takes verbose ED visit notes and produces structured SOAP-format summaries with urgency levels.</p>
+
+    <p>The chain consists of a ChatPromptTemplate with clinical instructions, a ChatOpenAI model call, and a JsonOutputParser backed by a Pydantic model. The Pydantic model enforces the output schema -- if the LLM returns JSON that does not match the schema, the parser raises a validation error instead of silently passing malformed data downstream. In healthcare, silent data corruption is far more dangerous than a noisy error.</p>
+
+    <p>The real power of LCEL is composability. Once you have a summarization chain, you can combine it with an extraction chain using RunnableParallel, wrap it with preprocessing using RunnableLambda, or add metadata with RunnablePassthrough. Each composition produces a new Runnable with the same interface -- invoke, stream, batch, and async variants all work automatically. You do not write separate code for streaming versus batch processing. The framework handles it.</p>
+
+    <p>For a concrete example: I took a 250-word ED visit note for a 58-year-old male with acute decompensated heart failure and produced a concise SOAP summary with urgency level 4, correct vital sign interpretation, and appropriate disposition (admit to telemetry). The chain runs in about 1.5 seconds and costs roughly $0.003. Building this without LangChain would have taken maybe 30% more code -- not a dramatic difference for a single chain. The value shows up when you start composing multiple chains together.</p>
+
+    <h2>Memory: A Clinical Safety Issue</h2>
+
+    <p>This is where LangChain earned its keep and also where I learned the most painful lesson. I built a multi-turn patient intake conversation -- the system asks questions one at a time, remembers all prior answers, and builds up a clinical picture across eight conversational turns.</p>
+
+    <p>The lesson: <strong>memory type selection is a clinical safety issue, not a technical convenience.</strong> If the system forgets that the patient mentioned a sulfa drug allergy in turn 3, and then recommends trimethoprim-sulfamethoxazole in turn 7, you have a life-threatening failure caused by a memory management decision.</p>
+
+    <p>LangChain offers three memory types, and I tested all three against the same 8-turn intake conversation. Buffer Memory stores everything verbatim -- safe and complete, but it risks context window overflow in long conversations. A complex psychiatric intake can easily run 15-20 turns, generating enough tokens to bump against the context limit. When that happens, the oldest messages get silently truncated, and those oldest messages often contain the chief complaint and medication history -- exactly the information you cannot afford to lose.</p>
+
+    <p>Window Memory keeps only the last N messages. Bounded token usage, predictable cost, and guaranteed context window compliance. But it literally forgets. In my test, with a window of 5 messages, the system lost the patient's allergy information from turn 3 by the time it reached turn 8. In a clinical context, this is unacceptable.</p>
+
+    <p>Summary Buffer Memory is the right answer for healthcare intake. Recent messages are stored verbatim, older ones are summarized by an LLM. The summary preserves key clinical facts -- allergies, medications, chief complaint -- while compressing the conversational scaffolding. The final turn of my test correctly referenced information from all eight turns: the chief complaint from turn 1, medications from turn 5, and visual aura symptoms from turn 8. The summary step adds latency and cost, but the alternative is forgetting patient information, which is not an acceptable trade-off.</p>
+
+    <h2>Agents: Powerful and Dangerous</h2>
+
+    <p>I built a ReAct agent with three medical reference tools: a drug interaction checker, a lab reference range lookup, and an ICD-10 code search. The test scenario was a 72-year-old on warfarin, aspirin, and ibuprofen with elevated INR (3.8) and creatinine (1.6).</p>
+
+    <p>The agent's reasoning was genuinely impressive. It autonomously decided to check warfarin-aspirin interaction first (major -- increased bleeding risk), then warfarin-ibuprofen (major -- NSAID increases anticoagulant effect), then checked the INR value against reference ranges (high -- supratherapeutic anticoagulation), then checked creatinine (elevated -- renal impairment affecting drug clearance). The final synthesis was a clinical alert identifying two major drug interactions, supratherapeutic anticoagulation, and high hemorrhagic risk. This is exactly the kind of multi-step clinical reasoning that a single prompt cannot reliably produce.</p>
+
+    <p>But agents in healthcare terrify me. The ReAct loop -- think, act, observe, repeat -- gives the model autonomy to decide which tools to call and in what order. In a general-purpose chatbot, a wrong tool call is an inconvenience. In a clinical system, a wrong tool call could mean missing a dangerous drug interaction or misinterpreting a critical lab value.</p>
+
+    <p>My guardrails: a maximum of 10 iterations (prevents runaway loops), full logging of every thought-action-observation cycle for HIPAA compliance, and a strict rule that agent outputs are advisory only -- always human-in-the-loop for clinical decisions. The agent does not prescribe. It alerts. The clinician decides.</p>
+
+    <h2>What LangChain Gets Wrong</h2>
+
+    <p>Honest criticism. First, the learning curve is steeper than it needs to be. The documentation mixes legacy chain patterns with LCEL, and it is not always clear which approach is current. I wasted a full day building with LLMChain before discovering it was deprecated in favor of LCEL. The framework is evolving fast, which is good for features but bad for documentation stability.</p>
+
+    <p>Second, debugging chain failures is harder than debugging raw API calls. When a chain fails, the error traceback goes through multiple layers of LangChain abstractions before reaching your code. LangSmith tracing helps enormously -- being able to see every LLM call, its input, output, and token usage is essential for production debugging. But LangSmith is a separate service with its own setup, and you really cannot run LangChain in production without it.</p>
+
+    <p>Third, LangChain adds overhead for simple tasks. If you are making a single API call with a system prompt and parsing the JSON response, LangChain adds dependency weight and abstraction layers without meaningful benefit. The framework pays for itself when you have complex chains, memory management, or tool-using agents. For simple calls, use the API directly.</p>
+
+    <h2>The Decision Framework</h2>
+
+    <p>After building these three components, my rule is straightforward. Use LangChain when you need at least two of: multi-step chains, conversation memory, tool-using agents, or production tracing. If you only need one, you can probably build it yourself with less complexity. If you need three or more, LangChain will save you weeks of plumbing work.</p>
+
+    <p>For healthcare specifically, the memory abstractions and LangSmith tracing are the features that justify the framework dependency. Memory management is too important to get wrong, and audit logging is too important to skip. LangChain gives you both with reasonable defaults and the ability to customize when the defaults are insufficient.</p>
+
+    <p>LCEL is the future of LangChain. If you are starting a new project, skip the legacy chain classes entirely and build with LCEL from day one. It is more composable, supports streaming natively, and is where the LangChain team is investing their development effort. Everything I build now starts with the pipe operator.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

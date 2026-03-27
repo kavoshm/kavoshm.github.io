@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLMOps for Healthcare: What Traditional MLOps Does Not Prepare You For — Kavosh Monfared</title>
+<meta name="description" content="Lessons from codifying LLMOps patterns for clinical AI -- pipeline versioning with deterministic hashes, layered testing strategies, and why canary deployments are the safest pattern for healthcare systems.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">LLMOps &middot; Healthcare</div>
+    <h1 class="article-title">LLMOps for Healthcare: What Traditional MLOps Does Not Prepare You For</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; January 2026</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">I came to LLMOps from a traditional MLOps background. I knew how to version models, track experiments, and deploy with feature flags. What I was not prepared for was how fundamentally different LLM operations are. The model is not yours -- it is an API call. The "training" is a text file called a prompt. The cost is per-token and unpredictable. And the failure modes are not accuracy metrics dropping -- they are a clinical summary confidently stating something that is medically wrong. This post covers the patterns I codified while building LLMOps infrastructure for clinical AI applications.</p>
+
+    <p>The work resulted in a module covering three operational pillars: pipeline versioning with deterministic hashing, a layered testing strategy adapted for LLM non-determinism, and deployment patterns (blue-green, canary, shadow) tailored for healthcare's zero-tolerance risk environment. Each pillar taught me something I could not have learned from the MLOps literature alone.</p>
+
+    <h2>Pipeline Versioning: The Reproducibility Problem</h2>
+
+    <p>In traditional ML, you version the model artifact -- a .pkl file or an ONNX export. In LLM applications, the "model" is an API endpoint you do not control. What you version is the pipeline configuration: the prompts, the model parameters (temperature, max tokens, top_p), the chain architecture (which steps execute in what order), and the retrieval configuration (if using RAG). Together, these constitute the reproducible unit of an LLM application.</p>
+
+    <p>The pipeline versioning system I built assigns a deterministic hash to each configuration based on its prompts, model parameters, and chain architecture. Two identical configurations produce the same hash. Any change -- even a single character in a prompt -- produces a different hash. This hash is the version identifier used in audit trails, evaluation records, and deployment logs.</p>
+
+    <p>The PipelineRegistry tracks version history, supports diffs between any two versions, and enables instant rollback by loading a previous configuration hash. When we upgraded from GPT-4o-mini to GPT-4o, the registry recorded the exact diff: which model parameter changed, which prompts were updated (the summarization prompt was refined for the new model's capabilities), and what the evaluation score delta was. Six months later, when we needed to understand why costs increased, the registry answered immediately: the model upgrade changed the token economics, and the diff showed exactly what was different.</p>
+
+    <h2>The Testing Pyramid for LLMs</h2>
+
+    <p>The testing strategy I developed uses a four-layer pyramid, and the key insight is that each layer tests a fundamentally different property.</p>
+
+    <p><strong>Unit tests</strong> are fast and deterministic. They check structural properties: does the output parse as valid JSON? Is it within the expected length bounds? Does it contain forbidden content (PHI in outputs that should be de-identified)? These tests never call the LLM. They validate the pipeline's parsing, formatting, and guard-rail logic. In our pipeline, unit tests catch about 30% of regressions -- the easy ones that do not require semantic understanding.</p>
+
+    <p><strong>Integration tests</strong> verify that the full chain executes without errors and produces valid output. They test data flow: does the output of the classifier feed correctly into the summarizer? Does the entity extraction output have the schema the downstream validator expects? Integration tests are medium-speed and use the actual LLM (or a simulated substitute) to verify end-to-end execution.</p>
+
+    <p><strong>LLM-as-Judge evaluation</strong> is the layer that tests semantic quality. A judge model reads the output against evaluation rubrics and scores it on clinical accuracy, safety, completeness, and appropriateness. This layer is slow and expensive but catches the failures that unit and integration tests cannot: factually incorrect content that is structurally valid and well-formatted.</p>
+
+    <p><strong>Human review</strong> is the final layer -- clinicians validating edge cases, reviewing outputs that the automated evaluation flagged as borderline, and providing the expert judgment that no automated system can fully replace. This layer is manual and expensive, but in healthcare it is non-negotiable.</p>
+
+    <p>The mistake I see teams make is treating these layers as alternatives rather than complements. "We have LLM-as-Judge, so we do not need unit tests." That is wrong. Unit tests run in milliseconds and catch structural failures before expensive evaluation runs. "We have unit tests, so we do not need semantic evaluation." Also wrong. A perfectly structured, correctly formatted clinical summary can contain a dangerously incorrect medication recommendation that only semantic evaluation or human review can catch.</p>
+
+    <h2>Deployment Patterns: Why Canary Wins in Healthcare</h2>
+
+    <p>I implemented three deployment patterns and learned which works best for clinical AI through experience rather than theory.</p>
+
+    <p><strong>Blue-green deployment</strong> maintains two identical environments. The new version deploys to the inactive environment, is validated, and traffic switches over instantly. Rollback is equally instant -- switch traffic back. This works well for major version upgrades where you want zero-downtime cutover. The limitation for clinical AI is that validation happens on the inactive environment with test data, not with real clinical workflows. You discover production issues only after the full traffic switch.</p>
+
+    <p><strong>Canary deployment</strong> routes a small percentage of traffic (5-10%) to the new version while the rest continues on the current version. Quality metrics are monitored on both streams. If the canary's metrics are acceptable, traffic gradually shifts. If not, the canary is killed and all traffic returns to the stable version. For clinical AI, this is the safest pattern because regressions are exposed to a small population first. If the new prompt version produces lower-quality summaries, only 5% of users are affected, and the system auto-rolls-back when metrics breach the threshold.</p>
+
+    <p><strong>Shadow deployment</strong> runs the new version in parallel with the current version but does not serve the new version's output to users. Both versions process the same input, and their outputs are compared. This is the zero-risk pattern -- users always get the current version's output -- making it ideal for initial clinical AI evaluation. The trade-off is cost: you are running two inference calls per request, doubling your API spend.</p>
+
+    <p>In practice, we use shadow mode for initial clinical validation (comparing a new model or major prompt revision against the current baseline with real clinical data), then graduate to canary once shadow metrics are acceptable, and use blue-green only for infrastructure changes that do not affect model behavior.</p>
+
+    <h2>Cost Unpredictability Is a Real Operational Challenge</h2>
+
+    <p>In traditional ML, inference cost is relatively predictable: the model runs on hardware you control, and throughput is a function of batch size and hardware specs. In LLM applications, cost varies per input because token count varies per input. A 200-word clinical note costs less to process than a 2,000-word note, but the cost ratio is not linear because the prompt template adds fixed overhead.</p>
+
+    <p>I learned to track cost at the pipeline level, not the API call level. A clinical intake pipeline might make three LLM calls (classification, entity extraction, summarization) per note, and the total cost per note is the sum. When we noticed costs creeping up, the per-pipeline tracking showed that entity extraction was consuming 42% of tokens -- disproportionate to its contribution. Optimizing the extraction prompt to be more concise reduced per-note cost by 18% without affecting quality scores.</p>
+
+    <p>Budget alerting is essential. We set per-day and per-week cost thresholds, and alert when actual spend exceeds 120% of the rolling average. This caught an incident where a batch processing job was retrying failed notes in an infinite loop, burning through API credits at 10x the normal rate. Without cost monitoring, it would have run until someone noticed the invoice.</p>
+
+    <h2>The Non-Determinism Problem Runs Deeper Than You Think</h2>
+
+    <p>Everyone knows LLMs are non-deterministic. Fewer people appreciate how deeply this affects operational patterns. Setting temperature to zero does not guarantee identical outputs -- API-side batching, model weight updates, and infrastructure changes can all cause subtle output variations. I measured this: across 50 identical runs of our clinical classifier at temperature zero, 3% of classifications differed. That is enough to make naive testing unreliable.</p>
+
+    <p>The operational response is statistical: run tests multiple times, use thresholds instead of exact matching, and design quality gates that account for expected variance. This is a fundamentally different mindset from traditional software testing, where determinism is assumed and any variation is a bug.</p>
+
+    <h2>Healthcare Demands: Audit Trails, Rollback, Clinician-in-the-Loop</h2>
+
+    <p>Three non-negotiable requirements distinguish healthcare LLMOps from general LLMOps.</p>
+
+    <p><strong>Audit trails.</strong> Every pipeline execution, every model call, every output must be logged with enough detail to reconstruct the exact state of the system at any point in time. When a clinician questions an output from two weeks ago, you need to answer: which model version was active, which prompts were running, what input was received, and what output was produced. The pipeline versioning hashes make this possible -- the hash uniquely identifies the complete configuration.</p>
+
+    <p><strong>Rollback capability.</strong> If a deployment causes quality issues, you need to revert to the previous version within seconds, not minutes or hours. The PipelineRegistry supports instant rollback by configuration hash. The blue-green deployment pattern supports instant traffic switching. These are not nice-to-haves -- they are the operational safety net for a system where quality regressions have clinical consequences.</p>
+
+    <p><strong>Clinician-in-the-loop.</strong> No matter how good the automated evaluation becomes, there must always be a path to human clinical review. The deployment patterns include quality monitoring gates that can route to human review when automated metrics are borderline. The testing pyramid explicitly includes a human review layer. These are architectural commitments, not afterthoughts.</p>
+
+    <h2>The Lesson</h2>
+
+    <p>The most important thing I learned is that LLMOps is not MLOps with a different model type. It is a different operational discipline. The model is an API you do not control. The training artifact is a text prompt. The cost model is variable. The failure mode is confident incorrectness. And in healthcare, every one of these differences is amplified by the stakes: incorrect outputs do not just degrade user experience -- they can affect patient care. Building LLMOps infrastructure that accounts for these differences is not optional engineering polish. It is the foundation that makes clinical AI deployable.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>

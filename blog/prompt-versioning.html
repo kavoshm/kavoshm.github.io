@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Treating Prompts as Code: What I Learned Building a Git-Based Prompt Versioning System — Kavosh Monfared</title>
+<meta name="description" content="How treating prompts as version-controlled artifacts with YAML metadata, diff analysis, and score-gated deployment turned prompt engineering from ad-hoc experimentation into a disciplined engineering practice.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060611;
+    --bg-surface: rgba(255,255,255,0.03);
+    --glass-bg: rgba(255,255,255,0.04);
+    --glass-border: rgba(255,255,255,0.07);
+    --glass-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf6;
+    --text-secondary: #7b83a6;
+    --text-muted: #4a5072;
+    --blue: #5b9cf6;
+    --teal: #3dd9b6;
+    --pink: #f472b6;
+    --gold: #fbbf24;
+    --purple: #a78bfa;
+    --coral: #fb7185;
+    --radius: 20px;
+    --font-display: 'Sora', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated background ── */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .bg-mesh .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: orbFloat 25s ease-in-out infinite;
+  }
+
+  .bg-mesh .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--blue);
+    top: -10%; left: 10%;
+    animation-delay: 0s;
+  }
+  .bg-mesh .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--purple);
+    top: 40%; right: -5%;
+    animation-delay: -8s;
+    animation-duration: 30s;
+  }
+  .bg-mesh .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--teal);
+    bottom: -5%; left: 30%;
+    animation-delay: -15s;
+    animation-duration: 22s;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(40px, -30px) scale(1.05); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* Noise overlay */
+  .bg-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px;
+    opacity: 0.5;
+  }
+
+  /* ── Layout ── */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* ── Blog Header ── */
+  .blog-header {
+    padding: 40px 0 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .back-link svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .back-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .back-link:hover svg {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+
+  /* ── Article Hero ── */
+  .article-hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--glass-border);
+    margin-bottom: 48px;
+  }
+
+  .article-meta {
+    font-family: var(--font-display);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--pink);
+    margin-bottom: 20px;
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #fff 0%, #c7d2fe 40%, var(--blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+
+  .article-date {
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .article-date a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .article-date a:hover {
+    color: var(--blue);
+  }
+
+  /* ── Article Content ── */
+  .article-content {
+    font-size: 1.05rem;
+    line-height: 1.78;
+    color: var(--text-primary);
+  }
+
+  .article-content p {
+    margin-bottom: 1.5em;
+  }
+
+  .article-content h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-top: 2.5em;
+    margin-bottom: 0.8em;
+    line-height: 1.3;
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .article-content h2::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    background: linear-gradient(to bottom, var(--pink), var(--purple));
+    border-radius: 2px;
+  }
+
+  .article-content strong {
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .article-content em {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .article-content a {
+    color: var(--blue);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(91, 156, 246, 0.3);
+    transition: border-color 0.3s, color 0.3s;
+  }
+
+  .article-content a:hover {
+    color: #fff;
+    border-bottom-color: var(--blue);
+  }
+
+  .article-content ol {
+    margin-bottom: 1.5em;
+    padding-left: 0;
+    list-style: none;
+    counter-reset: list-counter;
+  }
+
+  .article-content ol li {
+    counter-increment: list-counter;
+    position: relative;
+    padding-left: 2em;
+    margin-bottom: 1em;
+  }
+
+  .article-content ol li::before {
+    content: counter(list-counter);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--pink);
+  }
+
+  .article-content ul {
+    margin-bottom: 1.5em;
+    padding-left: 1.5em;
+  }
+
+  .article-content ul li {
+    margin-bottom: 0.5em;
+  }
+
+  /* ── Lede (first paragraph) ── */
+  .article-content .lede {
+    font-size: 1.12rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  /* ── Blockquote-style highlight ── */
+  .callout {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 20px 24px;
+    margin: 2em 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  /* ── Horizontal rule ── */
+  .article-content hr {
+    border: none;
+    height: 1px;
+    background: var(--glass-border);
+    margin: 3em 0;
+  }
+
+  /* ── Author Bio ── */
+  .author-bio {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    padding: 28px 28px;
+    margin-top: 48px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .author-bio-label {
+    font-family: var(--font-display);
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .author-bio-name {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+
+  .author-bio-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+
+  .author-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .author-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 100px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255,255,255,0.03);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .author-link svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .author-link:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .author-link:hover svg { opacity: 1; }
+
+  /* ── Footer ── */
+  .footer {
+    text-align: center;
+    padding: 60px 0 40px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+  }
+
+  .footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    transition: color 0.3s;
+  }
+
+  .footer a:hover { color: var(--blue); }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .page { padding: 0 16px 60px; }
+    .blog-header { padding: 24px 0 0; }
+    .article-hero { padding: 40px 0 32px; margin-bottom: 32px; }
+    .article-content { font-size: 1rem; }
+    .author-bio { padding: 20px 18px; }
+  }
+
+  /* ── Fade-in animation ── */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: fadeUp 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .fade-in-delay-1 { animation-delay: 0.1s; }
+  .fade-in-delay-2 { animation-delay: 0.2s; }
+  .fade-in-delay-3 { animation-delay: 0.35s; }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-mesh" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header class="blog-header fade-in">
+    <a href="/blog/" class="back-link">
+      <svg viewBox="0 0 16 16"><path d="M9.78 12.78a.75.75 0 01-1.06 0L4.47 8.53a.75.75 0 010-1.06l4.25-4.25a.75.75 0 011.06 1.06L6.06 8l3.72 3.72a.75.75 0 010 1.06z"/></svg>
+      All Posts
+    </a>
+  </header>
+
+  <!-- Article Hero -->
+  <div class="article-hero fade-in fade-in-delay-1">
+    <div class="article-meta">LLMOps &middot; Prompt Management</div>
+    <h1 class="article-title">Treating Prompts as Code: What I Learned Building a Git-Based Prompt Versioning System</h1>
+    <div class="article-date">Published on <a href="https://kavoshm.github.io">kavoshm.github.io</a> &middot; November 2025</div>
+  </div>
+
+  <!-- Article Body -->
+  <article class="article-content fade-in fade-in-delay-2">
+
+    <p class="lede">Before I built this system, our prompts lived in Python string constants scattered across the codebase. A prompt change meant a code change, which meant a full PR review cycle, but nobody reviewed the prompt text itself -- they reviewed the Python surrounding it. Prompt engineering was happening inside code reviews designed for software logic, and the two activities have fundamentally different review criteria.</p>
+
+    <p>The prompt versioning system I built addresses this by extracting prompts into standalone text files with YAML metadata headers, making them diffable in Git, reviewable in pull requests, and linked to measured evaluation scores. This post covers the design decisions, the surprising results, and the one principle that changed how I think about LLM-powered systems: prompts are code, and they deserve the same engineering discipline.</p>
+
+    <h2>Why Prompts in String Constants Is a Problem</h2>
+
+    <p>When a prompt lives as a Python f-string inside a function, several things go wrong. The prompt is not independently versionable -- it changes when the surrounding code changes, making it impossible to isolate the impact of a prompt modification from a code modification. The prompt is not easily diffable -- Git diffs show line changes in Python code, not semantic changes in the instruction text. And the prompt carries no metadata -- there is no record of which model it was tested with, what temperature produced good results, or what evaluation score it achieved.</p>
+
+    <p>In a healthcare context, this lack of traceability is particularly dangerous. When a clinician reports that summaries "feel different," you need to answer: which prompt version is running, when was it last changed, and what was its evaluation score? If the prompt is buried in a utility function that was modified as part of a larger refactor, answering these questions requires archeological git-log work.</p>
+
+    <h2>The YAML Header: Metadata That Travels With the Prompt</h2>
+
+    <p>The core design decision was to store every prompt in a plain text file with a YAML frontmatter header. The header captures the version number, author, creation date, last evaluation score, parent version (for lineage tracking), model name, temperature, max tokens, change notes, and tags. The prompt text follows below the header.</p>
+
+    <p>This design means the prompt file is a self-contained, reproducible unit: exact text plus model parameters equals deterministic output. When you open a prompt file, you see everything needed to reproduce the behavior it was tested with. When you diff two prompt files, you see both the text changes and the parameter changes side by side.</p>
+
+    <p>I considered alternatives. A database-backed system (storing prompts in PostgreSQL with version history) would have been more powerful but harder to integrate with code review workflows. A JSON format would have been machine-friendly but painful to read and edit. YAML frontmatter in a text file hits the sweet spot: it is human-readable, Git-friendly, PR-reviewable, and machine-parseable.</p>
+
+    <h2>The Score-Gated Deployment Workflow</h2>
+
+    <p>The versioning system enforces a five-step cycle: edit the prompt, commit it to Git, run an evaluation against clinical rubrics, compare scores against the previous version, then accept or reject the change. If scores regressed, the change is rejected and the cycle loops back to editing.</p>
+
+    <p>This sounds like overhead, and it is. But the alternative -- deploying prompt changes without measured impact -- is what led to the incident that motivated this project in the first place: three words changed in a system prompt, and clinical summary quality degraded 15% for three days before anyone noticed.</p>
+
+    <p>The key insight is that score-gated deployment makes the cost of a bad prompt change visible before it reaches users. A prompt that adds a nice feature but regresses on safety scores gets rejected. A prompt that improves formatting but hurts accuracy gets rejected. The scores make these trade-offs explicit rather than implicit.</p>
+
+    <h2>Safety Instructions Have the Highest ROI</h2>
+
+    <p>Tracking scores across prompt versions revealed a pattern I did not expect: the single highest-ROI prompt change, across both prompt families I was managing, was adding explicit safety instructions. For the session summarizer, adding "MUST flag abnormal values" and "MUST NOT state 'doing well' unless ALL labs normal" improved the safety score from 2.65 to 4.02 -- a delta of 1.37, the largest improvement in the entire version history. For the clinical classifier, adding "When in doubt between ROUTINE and URGENT, classify as URGENT" eliminated false-negative misclassifications.</p>
+
+    <p>This makes sense in retrospect. LLMs without explicit safety instructions will optimize for fluency and plausibility. A fluent, plausible clinical summary can easily contain dangerous omissions -- smooth prose that neglects to mention the abnormal lab value. Safety instructions create explicit constraints that override the model's default optimization toward natural-sounding text.</p>
+
+    <p>The lesson generalizes beyond healthcare: if your LLM application has failure modes with asymmetric consequences, explicit instructions about those failure modes will produce more improvement than any amount of general prompt refinement.</p>
+
+    <h2>Few-Shot Examples Improve Consistency, Not Just Quality</h2>
+
+    <p>Adding three classification examples to the clinical classifier prompt improved format adherence and reduced ambiguous classifications. But the more important effect was on consistency: the variance across runs dropped substantially. Without examples, the model would occasionally output freeform text instead of the expected category label. With examples, it understood the expected output format from demonstration rather than description.</p>
+
+    <p>This distinction -- consistency versus quality -- matters for production systems. A model that scores 4.0 on average but occasionally scores 1.0 is less useful than one that consistently scores 3.5. The few-shot examples did not raise the ceiling much, but they raised the floor significantly. In clinical triage, where a catastrophically wrong classification is far worse than a merely adequate one, floor-raising is more valuable than ceiling-raising.</p>
+
+    <h2>The Diff Visualization That Sold the Team</h2>
+
+    <p>The prompt manager includes a diff tool that generates side-by-side comparisons showing exactly what changed between prompt versions and the resulting score impact per evaluation dimension. This visualization was what convinced the broader team to adopt the system.</p>
+
+    <p>Before the diff tool, prompt changes were invisible. An engineer would say "I updated the summarizer prompt" and nobody could see what changed or whether it mattered. The diff visualization makes prompt evolution legible to the entire team, including clinicians who review our outputs but do not read Python code. A clinician can look at the diff and say "yes, that safety instruction makes sense" or "no, that phrasing could be misinterpreted." This kind of cross-functional review is impossible when prompts live in code constants.</p>
+
+    <h2>What I Got Wrong</h2>
+
+    <p>Two significant mistakes. First, I initially put the authoritative version number in the filename (session_summarizer_v1.txt, session_summarizer_v2.txt) rather than in the YAML header. This created a synchronization problem: the filename could say v2 while the header said v1 if someone forgot to update one of them. I now treat the YAML header as the single source of truth, with filenames as a convenience suffix only.</p>
+
+    <p>Second, I underestimated the importance of the change notes field. In early versions, change notes were brief or empty -- "updated prompt" or "minor tweaks." These were useless when I later tried to understand why a particular version performed differently. I now enforce descriptive change notes as part of the workflow: what changed, why it was changed, and what the expected impact is. This is the same discipline that good git commit messages require, and it is just as frequently neglected.</p>
+
+    <h2>The Audit Trail Argument</h2>
+
+    <p>In healthcare, the audit trail is not optional. Regulated environments require provenance: who changed what, when, and why. Git history combined with YAML metadata provides exactly this. Every prompt version has a commit hash, an author, a timestamp, a change description, and a measured evaluation score. If a regulator asks "what version of the clinical summarizer was running on March 15th, and what was its quality assessment?", the answer is one git-log query away.</p>
+
+    <p>This is not a theoretical concern. Our team has already used the version history to investigate a clinical complaint by tracing back to the exact prompt version that was active at the time. Without the versioning system, we would have been digging through git blame on a Python file, trying to reconstruct which string constant was deployed when.</p>
+
+    <h2>The Principle</h2>
+
+    <p>The core lesson from this project is simple but underappreciated: prompts are code. They need version control, review processes, testing pipelines, and deployment gates -- the same engineering discipline we apply to application code. The tooling does not need to be complex. A YAML header, a diff tool, and an evaluation runner took less than a week to build. But the discipline they enforce -- measure before you deploy, track what you change, explain why you changed it -- transforms prompt engineering from ad-hoc experimentation into engineering.</p>
+
+    <p>Without evaluation scores, prompt engineering is guesswork. With them, it is engineering. That distinction is worth the investment.</p>
+
+    <hr>
+
+  </article>
+
+  <!-- Author Bio -->
+  <div class="author-bio fade-in fade-in-delay-3">
+    <div class="author-bio-label">About the Author</div>
+    <div class="author-bio-name">Kavosh Monfared</div>
+    <div class="author-bio-text">Senior Software Engineer specializing in AI automation and healthcare systems at AIMedic. He builds evaluation frameworks, agentic pipelines, and LLMOps infrastructure for clinical AI applications.</div>
+    <div class="author-links">
+      <a href="https://github.com/kavoshm" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a href="https://linkedin.com/in/kavoshmonfared" class="author-link">
+        <svg viewBox="0 0 16 16"><path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/></svg>
+        LinkedIn
+      </a>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Built with intention &middot; <a href="https://kavoshm.github.io">kavoshm.github.io</a>
+  </footer>
+
+</div>
+
+</body>
+</html>
