@@ -209,9 +209,7 @@
     transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
                 border-color 0.4s,
                 box-shadow 0.45s cubic-bezier(0.4, 0, 0.2, 1);
-    /* reveal animation */
-    opacity: 0;
-    transform: translateY(36px);
+    /* no hidden state — tiles visible immediately */
   }
 
   .tile.revealed {
@@ -694,19 +692,8 @@
 </div>
 
 <script>
-  // Scroll-triggered reveal
-  const tiles = document.querySelectorAll('.tile');
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry, i) => {
-      if (entry.isIntersecting) {
-        const delay = Array.from(tiles).indexOf(entry.target) * 100;
-        setTimeout(() => entry.target.classList.add('revealed'), delay);
-        observer.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
-
-  tiles.forEach(tile => observer.observe(tile));
+  // All tiles visible immediately
+  document.querySelectorAll('.tile').forEach(tile => tile.classList.add('revealed'));
 </script>
 
 </body>
