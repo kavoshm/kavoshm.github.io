@@ -494,6 +494,47 @@
     </nav>
   </header>
 
+  <!-- Live Demo Banner -->
+  <div style="
+    margin-bottom: 40px;
+    background: linear-gradient(135deg, rgba(91,156,246,0.08) 0%, rgba(61,217,182,0.08) 100%);
+    border: 1px solid rgba(91,156,246,0.2);
+    border-radius: var(--radius);
+    padding: 28px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  ">
+    <div>
+      <div style="font-family: var(--font-display); font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.15em; color: var(--teal); margin-bottom: 6px;">Live Demo</div>
+      <div style="font-family: var(--font-display); font-size: clamp(1.1rem, 2.5vw, 1.35rem); font-weight: 600; color: #fff; letter-spacing: -0.02em; margin-bottom: 6px;">Clinical Note Classifier</div>
+      <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.6; max-width: 560px;">
+        Paste a clinical note and get structured triage output: urgency level, ICD-10 code, chain-of-thought reasoning, and recommended actions. Try it with 20 pre-loaded cases — no API key needed.
+      </div>
+    </div>
+    <a href="https://huggingface.co/spaces/kavoshm/clinical-note-classifier"
+       style="
+         display: inline-flex; align-items: center; gap: 8px;
+         font-family: var(--font-display); font-size: 0.85rem; font-weight: 600;
+         padding: 12px 28px; border-radius: 12px;
+         background: linear-gradient(135deg, var(--blue) 0%, var(--teal) 100%);
+         color: #fff; text-decoration: none;
+         transition: transform 0.3s, box-shadow 0.3s;
+         box-shadow: 0 4px 20px rgba(91,156,246,0.3);
+         white-space: nowrap;
+       "
+       onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 8px 32px rgba(91,156,246,0.4)'"
+       onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 20px rgba(91,156,246,0.3)'"
+    >
+      Try Live Demo
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M6.22 3.22a.75.75 0 011.06 0l4.25 4.25a.75.75 0 010 1.06l-4.25 4.25a.75.75 0 01-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 010-1.06z"/></svg>
+    </a>
+  </div>
+
   <p class="section-label">Projects & Research</p>
 
   <!-- Bento Grid -->
